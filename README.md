@@ -17,6 +17,26 @@ Herramienta personal de estudio bíblico: un grafo de conocimiento de toda la Bi
 
 `words.in_kjv_text = 1` marca las palabras del texto que siguieron los traductores de la KJV/Reina-Valera (Textus Receptus en el NT; qere en el AT).
 
+## Paso 2: conexiones con ficha de justificación
+
+```
+python3 -I scripts/build_edges.py cerebro.db
+python3 -I scripts/ficha.py cerebro.db Gen.3.15
+```
+
+Cada fila de `edges` tiene `type`, `source` (quién la estableció), `evidence` (JSON con la prueba textual) y `certainty` (0 a 1). La tabla `edge_types` describe cada tipo y si es interpretativo.
+
+| Tipo | Cómo se obtiene | Filas |
+|---|---|---|
+| `cita` | El NT introduce una frase del AT con fórmula ("it is written", "that it might be fulfilled") y comparte palabras con ese pasaje | 109 |
+| `alusion` | El NT repite una frase del AT (6+ palabras en la KJV) sin fórmula | 200 |
+| `frase_paralela` | Dos versículos usan la misma secuencia de 3 raíces en hebreo o griego | 23.006 |
+| `referencia_cruzada` | Votos de lectores (OpenBible.info), con las raíces compartidas (mismo idioma) o las palabras KJV compartidas (AT↔NT) como evidencia | 344.798 (236.622 con evidencia) |
+
+Las conexiones `literal` y `lexica` (misma palabra o misma raíz) no se guardan: se consultan en vivo en `words`. Las temáticas, proféticas, tipológicas y doctrinales no se generan automáticamente; solo entrarán con evidencia textual explícita.
+
+Límites conocidos: la detección de citas se basa en el texto inglés de la KJV, así que pierde citas muy parafraseadas (por ejemplo Rom 4:3 → Gén 15:6) y a veces propone una fuente alternativa incorrecta; por eso cada una lleva certeza y la frase que la respalda.
+
 ## Construir
 
 ```
