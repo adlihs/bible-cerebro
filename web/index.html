@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cerebro bíblico</title>
+<meta name="claude:search" content="Explorador bíblico personal: una red 3D de versículos, palabras hebreas y griegas, personas y lugares, con cada conexión justificada por el propio texto. Se elige un versículo y se ve su texto en Reina-Valera 1909 y KJV, su interlineal original y sus citas, alusiones y referencias cruzadas. Parecido a una concordancia y a un grafo de conocimiento.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,400;7..72,600&family=Noto+Serif+Hebrew:wght@400;600&family=Inter:wght@400;500;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1217);--ink:light-dark(#10131a,#e9ecf1);--mute:light-dark(#5a6270,#9aa3b2);--line:light-dark(#e3e6ea,#262c36);--soft:light-dark(#f4f5f7,#171b22);--red:#c1121f;--blue:light-dark(#0b4f8a,#6aa6e0);--night:#0f1217}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+header{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;padding:10px 16px;background:var(--night);color:#e9ecf1}
+header h1{font:600 22px/1.05 Literata,Georgia,serif;margin:0;white-space:nowrap}
+header h1 span{color:#ff6b6b}
+form{display:flex;gap:8px;flex:1 1 380px;flex-wrap:wrap}
+#q{flex:1 1 200px;min-height:44px;padding:8px 12px;border-radius:8px;border:1px solid #39414d;background:#171b22;color:#e9ecf1;font-size:16px}
+header select,header button{min-height:44px;border-radius:8px;border:1px solid #39414d;background:#171b22;color:#e9ecf1;padding:0 10px}
+header button{background:var(--red);border-color:var(--red);font-weight:600;padding:0 16px;cursor:pointer}
+:focus-visible{outline:3px solid #ffb703;outline-offset:2px}
+main{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);height:calc(100vh - 64px);min-height:520px}
+#gwrap{position:relative;background:var(--night);overflow:hidden}
+#graph{position:absolute;inset:0}
+#legend{position:absolute;left:12px;bottom:12px;display:flex;flex-wrap:wrap;gap:6px 12px;max-width:calc(100% - 24px);font-size:13px;color:#c9d1dc;background:#0f1217cc;padding:8px 10px;border-radius:8px}
+#legend label{display:flex;align-items:center;gap:6px;cursor:pointer;min-height:28px}
+#legend i{width:12px;height:12px;border-radius:50%;display:inline-block}
+#gtools{position:absolute;right:12px;top:12px;display:flex;flex-direction:column;gap:6px;align-items:flex-end;font-size:13px;color:#c9d1dc}
+#gtools button{min-height:36px;border-radius:8px;border:1px solid #39414d;background:#171b22cc;color:#e9ecf1;padding:0 12px;cursor:pointer}
+#gtools label{background:#0f1217cc;padding:6px 10px;border-radius:8px;display:flex;gap:8px;align-items:center}
+#hint{position:absolute;left:12px;top:12px;font-size:13px;color:#9aa3b2;max-width:260px}
+#panel{overflow-y:auto;padding:20px 22px 40px;border-left:1px solid var(--line)}
+#status{font-size:13px;color:var(--mute);min-height:20px}
+h2{font:600 34px/1.05 Literata,Georgia,serif;margin:4px 0 10px}
+h3{font:600 15px/1.3 Inter,sans-serif;margin:26px 0 8px;display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+h3 small{font-weight:400;color:var(--mute)}
+.txt{font:18px/1.6 Literata,Georgia,serif;margin:6px 0}
+.txt.en{font-size:16px;color:var(--mute)}
+.lbl{font-size:13px;color:var(--mute);margin-top:10px}
+.inter{display:flex;flex-wrap:wrap;gap:6px;direction:ltr}
+.inter.heb{direction:rtl}
+.w{border:1px solid var(--line);background:var(--soft);border-radius:8px;padding:6px 8px;text-align:center;cursor:pointer;min-width:64px}
+.w:hover{border-color:var(--blue)}
+.w b{display:block;font:500 22px/1.3 'Noto Serif Hebrew',Literata,serif}
+.w span{display:block;font-size:12px;color:var(--mute);direction:ltr}
+.w em{display:block;font-style:normal;font-size:13px;direction:ltr}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--line);border-radius:999px;padding:6px 12px;cursor:pointer;background:none;min-height:36px}
+.chip:hover{border-color:var(--blue)}
+details{border-top:1px solid var(--line);padding:8px 0}
+summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center;gap:8px}
+summary i{width:10px;height:10px;border-radius:50%}
+summary small{font-weight:400;color:var(--mute)}
+.conn{padding:8px 0 8px 18px;border-bottom:1px dashed var(--line)}
+.conn:last-child{border:0}
+.conn a{font-weight:600;color:var(--blue);cursor:pointer;text-decoration:none}
+.bar{display:inline-block;width:60px;height:6px;background:var(--line);border-radius:3px;vertical-align:middle;margin:0 6px}
+.bar s{display:block;height:100%;background:var(--red);border-radius:3px}
+.why{font-size:13px;color:var(--mute)}
+.prev{font:15px/1.5 Literata,Georgia,serif;margin-top:2px}
+.desc{font-size:13px;color:var(--mute);margin:2px 0 6px}
+.big{font:600 44px/1.1 'Noto Serif Hebrew',Literata,serif;margin:4px 0}
+.def{white-space:pre-line;font-size:15px;background:var(--soft);border-radius:8px;padding:12px;max-height:260px;overflow:auto}
+.rows{display:grid;gap:4px}
+.row{display:grid;grid-template-columns:8.5em minmax(0,1fr) 3em;gap:8px;align-items:center;font-size:14px}
+.row div{height:14px;background:var(--line);border-radius:3px}
+.row div s{display:block;height:100%;background:var(--blue);border-radius:3px}
+.row b{font-weight:500;text-align:end}
+.more{margin-top:10px;min-height:44px;border:1px solid var(--line);background:var(--soft);border-radius:8px;padding:0 14px;cursor:pointer}
+.note{font-size:13px;color:var(--mute);margin-top:24px;border-top:1px solid var(--line);padding-top:10px}
+@media(max-width:860px){main{grid-template-columns:1fr;height:auto}#gwrap{height:62vh}#panel{border:0}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Cerebro <span>bíblico</span></h1>
+  <form id="f">
+    <input id="q" placeholder="Génesis 3:15, Juan 3:16, H2617, G26…" autocomplete="off" aria-label="Buscar versículo o número Strong">
+    <select id="bk" aria-label="Libro"></select>
+    <select id="cp" aria-label="Capítulo"></select>
+    <select id="vs" aria-label="Versículo"></select>
+    <button>Ir</button>
+  </form>
+</header>
+<main>
+  <section id="gwrap" aria-label="Red de conexiones">
+    <div id="graph"></div>
+    <div id="hint">Clic en un nodo para ver su ficha y expandir sus conexiones. Arrastra para girar, rueda para acercar.</div>
+    <div id="gtools">
+      <button id="reset" type="button">Reiniciar red</button>
+      <label>Certeza mínima <input id="minc" type="range" min="0" max="0.9" step="0.1" value="0.3"> <output id="mincv">0.3</output></label>
+    </div>
+    <div id="legend"></div>
+  </section>
+  <section id="panel" aria-live="polite">
+    <div id="status">Cargando…</div>
+    <div id="card"></div>
+  </section>
+</main>
+<script src="vendor/3d-force-graph.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

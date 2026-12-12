@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Paso 3: exporta cerebro.db a archivos JSON por libro para la aplicación web.
+
+Uso: python3 -I export_web.py cerebro.db <dir_salida>
+
+Genera:
+  books.json            libros con nombre y número de versículos por capítulo
+  b/<libro>.json        versículos: texto RV1909 y KJV y palabras originales
+  e/<libro>.json        conexiones de cada versículo del libro, con su evidencia
+  lex.json              léxico: lema, transliteración, glosa, definición breve
+  occ.json              apariciones de cada raíz (lista de versículos)
+  ent.json              personas y lugares, menciones y parentescos
+"""
+import collections
+import html
+import json
+import os
+import re
+import sqlite3
+import sys
+
+MIN_XREF_VOTES = 3  # referencias cruzadas con menos votos se omiten en la app
+
+
+def dump(path, obj):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False, separators=(",", ":"))
+
+
+def clean_def(s, n=900):
+    s = re.sub(r"<br\s*/?>", "\n", s or "", flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = html.unescape(s).replace("__", "")
+    s = re.sub(r"[ \t]+", " ", s).strip()
+    return s if len(s) <= n else s[:n].rsplit(" ", 1)[0] + "…"
+
+
+def main():
+    db = sqlite3.connect(sys.argv[1])
+    out = sys.argv[2]
+    q = lambda s, *a: db.execute(s, a).fetchall()
+
+    books = []
+    for code, name_es, name_en, test in q("SELECT code,name_es,name_en,testament FROM books ORDER BY ord"):
+        chs = q("SELECT chapter, MAX(verse) FROM verses WHERE book=? GROUP BY chapter ORDER BY chapter", code)
+        books.append({"c": code, "n": name_es, "en": name_en, "t": test, "ch": [m for _, m in chs]})
+    dump(f"{out}/books.json", books)
+
+    words = collections.defaultdict(list)
+    for vid, surf, tr, st, morph, ge, gs in q(
+            "SELECT verse_id,surface,translit,strong,morph,gloss_en,gloss_es FROM words "
+            "WHERE in_kjv_text=1 ORDER BY verse_id,pos"):
+        words[vid].append([surf, tr, st or "", morph, gs or ge or ""])
+    for b in books:
+        vs = [[vid, rv, kjv, words.get(vid, [])] for vid, rv, kjv in
+              q("SELECT id,rv1909,kjv FROM verses WHERE book=? ORDER BY ord", b["c"])]
+        dump(f"{out}/b/{b['c']}.json", vs)
+
+    # conexiones: para cada versículo, lista de [otro, tipo, certeza, evidencia_compacta]
+    lemma = {s: (l, g) for s, l, g in q("SELECT strong,lemma,gloss FROM lexicon")}
+    ed = collections.defaultdict(list)
+    code_of = lambda v: v.split(".")[0]
+    for src, dst, dst_end, typ, cert, votes, ev in q(
+            "SELECT src,dst,dst_end,type,certainty,votes,evidence FROM edges"):
+        if typ == "referencia_cruzada" and (votes or 0) < MIN_XREF_VOTES:
+            continue
+        e = json.loads(ev) if ev and ev.startswith("{") else {}
+        comp = {}
+        if e.get("formula_introductoria"):
+            comp["f"] = e["formula_introductoria"]
+        if e.get("frase_compartida_kjv"):
+            comp["p"] = e["frase_compartida_kjv"]
+        if e.get("raices_compartidas"):
+            comp["r"] = [x["strong"] for x in e["raices_compartidas"]][:8]
+        if e.get("palabras_compartidas_kjv") and "p" not in comp:
+            comp["k"] = e["palabras_compartidas_kjv"][:8]
+        if votes is not None:
+            comp["v"] = votes
+        tgt = dst + ("-" + dst_end if dst_end and dst_end != dst else "")
+        ed[src].append([tgt, typ, round(cert or 0, 2), comp, 1])
+        ed[dst].append([src, typ, round(cert or 0, 2), comp, 0])
+    per_book = collections.defaultdict(dict)
+    for vid, lst in ed.items():
+        lst.sort(key=lambda x: -x[2])
+        per_book[code_of(vid)][vid] = lst
+    for b in books:
+        dump(f"{out}/e/{b['c']}.json", per_book.get(b["c"], {}))
+
+    lex = {}
+    for s, l, tr, lang, morph, gl, d in q("SELECT strong,lemma,translit,lang,morph,gloss,definition FROM lexicon"):
+        lex[s] = [l, tr, lang, morph, gl, clean_def(d)]
+    dump(f"{out}/lex.json", lex)
+
+    occ = collections.defaultdict(list)
+    for st, vid in q("SELECT strong, verse_id FROM words w JOIN verses v ON v.id=w.verse_id "
+                     "WHERE in_kjv_text=1 AND strong IS NOT NULL ORDER BY v.ord, w.pos"):
+        if not occ[st] or occ[st][-1] != vid:
+            occ[st].append(vid)
+    # palabras muy frecuentes (artículos, conjunciones): solo el total
+    dump(f"{out}/occ.json", {k: (v if len(v) <= 3000 else len(v)) for k, v in occ.items()})
+
+    ents = {}
+    for eid, typ, name, desc, first in q("SELECT id,type,name,description,first_ref FROM entities"):
+        ents[eid] = {"t": typ, "n": name, "d": desc, "f": first, "m": [], "l": []}
+    for eid, vid in q("SELECT DISTINCT entity_id, verse_id FROM entity_mentions m JOIN verses v ON v.id=m.verse_id "
+                      "ORDER BY v.ord"):
+        ents[eid]["m"].append(vid)
+    names = {}
+    for e_id, e in ents.items():
+        names.setdefault(e_id.split("=")[0], e_id)
+    for src, rel, dst in q("SELECT src,rel,dst FROM entity_links"):
+        if src in ents:
+            ents[src]["l"].append([rel, names.get(dst, dst)])
+    dump(f"{out}/ent.json", {k: v for k, v in ents.items() if v["m"]})
+
+    total = sum(os.path.getsize(os.path.join(dp, f)) for dp, _, fs in os.walk(out) for f in fs)
+    print("exportado:", round(total / 1e6, 1), "MB")
+
+
+if __name__ == "__main__":
+    main()
