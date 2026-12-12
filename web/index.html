@@ -80,6 +80,7 @@ summary small{font-weight:400;color:var(--mute)}
 .row div s{display:block;height:100%;background:var(--blue);border-radius:3px}
 .row b{font-weight:500;text-align:end}
 .more{margin-top:10px;min-height:44px;border:1px solid var(--line);background:var(--soft);border-radius:8px;padding:0 14px;cursor:pointer}
+.note a{color:var(--blue)}
 .note{font-size:13px;color:var(--mute);margin-top:24px;border-top:1px solid var(--line);padding-top:10px}
 @media(max-width:860px){main{grid-template-columns:1fr;height:auto}#gwrap{height:62vh}#panel{border:0}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -111,6 +112,12 @@ summary small{font-weight:400;color:var(--mute)}
   <section id="panel" aria-live="polite">
     <div id="status">Cargando…</div>
     <div id="card"></div>
+    <footer class="note" id="credits">
+      <b>Fuentes y licencias.</b> Textos: King James Version y Reina-Valera 1909 (dominio público).
+      Hebreo, arameo y griego etiquetados, léxicos y nombres propios: <a href="https://github.com/STEPBible/STEPBible-Data">STEPBible.org</a>, Tyndale House Cambridge (CC BY 4.0).
+      Referencias cruzadas: <a href="https://www.openbible.info/labs/cross-references/">OpenBible.info</a> (CC BY).
+      Gráficos: three.js y 3d-force-graph (MIT). Las citas, alusiones, frases paralelas y glosas españolas del AT se generaron automáticamente a partir de estos textos y pueden contener errores.
+    </footer>
   </section>
 </main>
 <script src="vendor/brain.js"></script>
