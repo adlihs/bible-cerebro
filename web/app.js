@@ -387,6 +387,24 @@ function distribution(ids) {
   const per = {}; for (const id of ids) { const b = bookOf(id); per[b] = (per[b] || 0) + 1; }
   return GROUPS.map(([g, bs]) => [g, bs.reduce((a, b) => a + (per[b] || 0), 0)]);
 }
+const level = c => c >= 0.8 ? ['alta', 'Alta'] : c >= 0.5 ? ['media', 'Media'] : ['baja', 'Baja'];
+const f2 = x => (+x).toFixed(2);
+// explica de dónde sale la certeza de una conexión concreta
+function certReason(t, ev, c) {
+  const n = (ev.r || ev.k || []).length;
+  if (t === 'cita') return c >= 0.95
+    ? `El Nuevo Testamento introduce este pasaje con la fórmula «${ev.f}»${ev.p ? ` y repite la frase «${ev.p}»` : ' y comparte palabras con él'}. Una cita anunciada y verificable en el texto recibe 0.95.`
+    : `Es una fuente alternativa posible para esta misma cita: comparte palabras, pero otro pasaje encaja mejor. Por eso recibe ${f2(c)}.`;
+  if (t === 'alusion') return c >= 0.85
+    ? `Repite una frase larga del Antiguo Testamento («${ev.p}») sin decir que cita. Una coincidencia de 6 palabras o más recibe 0.85.`
+    : c >= 0.7 ? `Comparte varias palabras con el pasaje y además lo respalda una referencia cruzada con ${ev.v} votos de lectores. Recibe 0.70.`
+    : `Es una fuente alternativa posible para esta misma alusión. Recibe ${f2(c)}.`;
+  if (t === 'frase_paralela') return `Ambos versículos usan la misma secuencia de raíces en el idioma original (${n} raíces compartidas). Se parte de 0.50, se suma 0.10 por cada secuencia de 3 raíces que comparten y 0.20 más si solo estos dos versículos de toda la Biblia la tienen; el máximo es 0.90. Resultado: ${f2(c)}.`;
+  const v = ev.v ?? 0, b = Math.min(1, Math.max(0, v) / 50);
+  return n
+    ? `Base por votos de lectores: ${v} votos ÷ 50 = ${f2(b)} (50 votos o más cuentan como 1). Se suma 0.10 por cada palabra o raíz compartida (${n}${n >= 8 ? ' o más' : ''}). Resultado: ${f2(c)}, con un máximo de 1.`
+    : `Base por votos de lectores: ${v} votos ÷ 50 = ${f2(b)}. Como el texto no la respalda con ninguna palabra común, se multiplica por 0.6. Resultado: ${f2(c)}.`;
+}
 function whyText(t, ev, L) {
   const out = [];
   if (ev.f) out.push(`fórmula «${ev.f}»`);
@@ -412,19 +430,20 @@ async function showVerse(id) {
     <div class="glosa" role="group" aria-label="Idioma de la traducción"><span>Traducción de cada palabra:</span><button type="button" data-g="es" aria-pressed="${GLOSA === 'es'}">Español</button><button type="button" data-g="en" aria-pressed="${GLOSA === 'en'}">English</button></div>
     <div class="inter ${isHeb ? 'heb' : ''}">${v[3].map((w, i) => `<button class="w" data-s="${esc(w[2])}" type="button"><b>${esc(w[0])}</b><span>${esc(tr(w[1]))}</span><em>${esc(gloss(w))}</em><span>${esc(w[2])}</span></button>`).join('')}</div>
     ${people.length ? `<h3>Personas y lugares nombrados</h3><div class="chips">${people.map(([k, e]) => `<button class="chip" data-e="${esc(k)}" type="button">${esc(eName(e))} · ${e.t}</button>`).join('')}</div>` : ''}
-    <h3>Conexiones <small>${es.length} en total</small></h3>
+    <h3>Conexiones <small>${es.length} en total <button class="help" type="button" data-help aria-haspopup="dialog">¿Qué es la certeza?</button></small></h3>
     ${Object.keys(TYPES).filter(t => by[t]).map(t => `
       <details ${t !== 'referencia_cruzada' || !by.cita ? 'open' : ''} data-t="${t}">
         <summary><i style="background:${TYPES[t].c}"></i>${TYPES[t].n} <small>${by[t].length} · ${esc(TYPES[t].d)}</small></summary>
         <div class="list"></div>
       </details>`).join('') || '<p class="desc">Este versículo todavía no tiene conexiones.</p>'}
-    <p class="note">Traducción de cada palabra: en el AT, el español sale de cómo la traduce la RV1909 en ese versículo (alineación automática, puede fallar en algunas palabras) y el inglés de STEPBible; en el NT ambas son de STEPBible. Texto hebreo: códice de Leningrado; griego: el que siguió la KJV. Certeza: 1 es máxima; las referencias cruzadas sin evidencia textual quedan bajas.</p>`;
+    <p class="note">Traducción de cada palabra: en el AT, el español sale de cómo la traduce la RV1909 en ese versículo (alineación automática, puede fallar en algunas palabras) y el inglés de STEPBible; en el NT ambas son de STEPBible. Texto hebreo: códice de Leningrado; griego: el que siguió la KJV. Toca el nivel de certeza de una conexión para ver cómo se calculó.</p>`;
   for (const d of card.querySelectorAll('details')) {
     const t = d.dataset.t; let shown = 0;
     const list = d.querySelector('.list');
     const more = async () => {
       const chunk = by[t].slice(shown, shown + 15); shown += chunk.length;
-      const rows = chunk.map(e => `<div class="conn"><a data-v="${esc(firstId(e[0]))}">${esc(refName(e[0]))}</a> <span class="bar" title="certeza ${e[2]}"><s style="width:${e[2] * 100}%"></s></span><small>${e[2].toFixed(2)}</small>
+      const rows = chunk.map(e => `<div class="conn"><a data-v="${esc(firstId(e[0]))}">${esc(refName(e[0]))}</a> <button class="cert ${level(e[2])[0]}" type="button" aria-expanded="false" title="Ver cómo se calculó">${level(e[2])[1]} · ${f2(e[2])}</button>
+          <div class="calc" hidden>${esc(certReason(t, e[3], e[2]))}</div>
           <div class="prev" data-p="${esc(firstId(e[0]))}"></div><div class="why">${esc(whyText(t, e[3], L))}</div></div>`);
       list.querySelector('.more')?.remove();
       list.insertAdjacentHTML('beforeend', rows.join('') + (shown < by[t].length ? `<button class="more" type="button">Ver ${Math.min(15, by[t].length - shown)} más</button>` : ''));
@@ -514,6 +533,9 @@ function goEntity(k) {
   select({type: e.t, key: k}, true);
 }
 card.addEventListener('click', ev => {
+  const cb = ev.target.closest('.cert');
+  if (cb) { const c = cb.parentElement.querySelector('.calc'); const open = c.hidden; c.hidden = !open; cb.setAttribute('aria-expanded', open); return; }
+  if (ev.target.closest('[data-help]')) { openHelp(); return; }
   const gb = ev.target.closest('[data-g]');
   if (gb) {
     GLOSA = gb.dataset.g; try { localStorage.setItem('cerebro-glosa', GLOSA); } catch (e) {}
@@ -544,6 +566,10 @@ $('#f').addEventListener('submit', ev => {
   if (!r) { status('No entendí la búsqueda. Prueba "Juan 3:16" o "H2617".'); return; }
   if (r.verse) goVerse(r.verse); else goWord(r.strong);
 });
+const helpDlg = $('#help');
+function openHelp() { try { helpDlg.showModal(); } catch (e) { helpDlg.setAttribute('open', ''); } }
+$('#helpbtn').addEventListener('click', openHelp);
+helpDlg.addEventListener('click', e => { if (e.target === helpDlg || e.target.closest('[data-close]')) helpDlg.close(); });
 $('#views').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
 $('#reset').addEventListener('click', () => current && goVerse(current));
 $('#minc').addEventListener('input', e => { minCert = +e.target.value; $('#mincv').textContent = minCert.toFixed(1); });

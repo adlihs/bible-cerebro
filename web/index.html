@@ -67,8 +67,23 @@ summary small{font-weight:400;color:var(--mute)}
 .conn{padding:8px 0 8px 18px;border-bottom:1px dashed var(--line)}
 .conn:last-child{border:0}
 .conn a{font-weight:600;color:var(--blue);cursor:pointer;text-decoration:none}
-.bar{display:inline-block;width:60px;height:6px;background:var(--line);border-radius:3px;vertical-align:middle;margin:0 6px}
-.bar s{display:block;height:100%;background:var(--red);border-radius:3px}
+.cert{display:inline-flex;align-items:center;gap:6px;margin-inline-start:8px;min-height:28px;padding:0 10px;border-radius:999px;font-size:12.5px;font-weight:600;border:1px solid currentColor;background:none;cursor:pointer;vertical-align:middle}
+.cert::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.cert.alta{color:light-dark(#0b6b8a,#3ad7ff)}.cert.media{color:light-dark(#a06200,#ffb020)}.cert.baja{color:var(--mute)}
+.cert[aria-expanded=true]{background:light-dark(#eef4fb,#141a2a)}
+.calc{font-size:13.5px;line-height:1.5;background:var(--soft);border-left:3px solid var(--blue);border-radius:6px;padding:8px 10px;margin:6px 0}
+.help{margin-inline-start:8px;font-size:12.5px;color:var(--blue);background:none;border:0;padding:6px 2px;min-height:32px;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.qm{width:26px;height:26px;min-height:0!important;padding:0!important;border-radius:50%!important;font-weight:700}
+dialog{max-width:min(620px,calc(100vw - 32px));max-height:calc(100vh - 48px);border:1px solid var(--line);border-radius:14px;padding:20px 22px;background:var(--bg);color:var(--ink);overflow:auto}
+dialog::backdrop{background:rgba(3,4,10,.6);backdrop-filter:blur(3px)}
+dialog .hd{display:flex;justify-content:space-between;align-items:center;gap:12px}
+dialog .hd h2{font-size:26px;margin:0}
+dialog .hd button{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:none;cursor:pointer;font-size:16px}
+dialog .lv{display:flex;flex-wrap:wrap;gap:8px;margin:8px 0}
+dialog .lv .cert{margin:0;cursor:default}
+dialog dl{margin:0}dialog dt{font-weight:600;display:flex;align-items:center;gap:8px;margin-top:12px}
+dialog dt i{width:10px;height:10px;border-radius:50%}dialog dd{margin:2px 0 0 18px;font-size:15px}
+dialog a{color:var(--blue)}
 .why{font-size:13px;color:var(--mute)}
 .prev{font:15px/1.5 Literata,Georgia,serif;margin-top:2px}
 .desc{font-size:13px;color:var(--mute);margin:2px 0 6px}
@@ -105,7 +120,7 @@ summary small{font-weight:400;color:var(--mute)}
     <div id="gtools">
       <div id="views" role="group" aria-label="Vista"><button type="button" data-view="cerebro" aria-pressed="true">Cerebro</button><button type="button" data-view="arco" aria-pressed="false">Arco</button></div>
       <button id="reset" type="button">Reiniciar red</button>
-      <label>Certeza mínima <input id="minc" type="range" min="0" max="0.9" step="0.1" value="0.3"> <output id="mincv">0.3</output></label>
+      <label>Certeza mínima <input id="minc" type="range" min="0" max="0.9" step="0.1" value="0.3"> <output id="mincv">0.3</output> <button id="helpbtn" class="qm" type="button" aria-label="Qué significa la certeza" aria-haspopup="dialog">?</button></label>
     </div>
     <div id="legend"></div>
   </section>
@@ -120,6 +135,23 @@ summary small{font-weight:400;color:var(--mute)}
     </footer>
   </section>
 </main>
+<dialog id="help" aria-labelledby="help-t">
+  <div class="hd"><h2 id="help-t">Cómo se mide la certeza</h2><button type="button" data-close aria-label="Cerrar">✕</button></div>
+  <p>Cada conexión entre dos versículos tiene una <b>certeza de 0 a 1</b>: cuánto la respalda el propio texto bíblico. No es una opinión teológica.</p>
+  <div class="lv"><span class="cert alta">Alta · 0.80 a 1</span><span class="cert media">Media · 0.50 a 0.79</span><span class="cert baja">Baja · menos de 0.50</span></div>
+  <h3>Según el tipo de conexión</h3>
+  <dl>
+    <dt><i style="background:#ff3b6b"></i>Citación</dt><dd><b>0.95</b> cuando el Nuevo Testamento anuncia la cita («escrito está», «para que se cumpliese») y repite palabras del pasaje. <b>0.60</b> si es una fuente alternativa posible para la misma cita.</dd>
+    <dt><i style="background:#ffb020"></i>Alusión verbal</dt><dd><b>0.85</b> si repite una frase de 6 palabras o más sin anunciar la cita. <b>0.70</b> si comparte varias palabras y la respalda una referencia cruzada con muchos votos.</dd>
+    <dt><i style="background:#3ad7ff"></i>Frase paralela</dt><dd>Ambos usan la misma secuencia de raíces en hebreo o griego. Parte de <b>0.50</b>, suma 0.10 por cada secuencia de 3 raíces compartida y 0.20 si solo esos dos versículos la tienen. Máximo <b>0.90</b>.</dd>
+    <dt><i style="background:#7d8bff"></i>Referencia cruzada</dt><dd>Parte de los votos de lectores (50 votos o más equivalen a 1), suma 0.10 por cada palabra o raíz compartida y se multiplica por 0.6 si el texto no la respalda con ninguna palabra común.</dd>
+  </dl>
+  <h3>¿De dónde vienen los votos de lectores?</h3>
+  <p>De <a href="https://www.openbible.info/labs/cross-references/">OpenBible.info</a>, que publica unas 340.000 referencias cruzadas tomadas sobre todo de colecciones clásicas como el <i>Treasury of Scripture Knowledge</i>. Sus lectores marcan cada referencia como útil o no útil, y el voto es la diferencia. Son una opinión, no una prueba: por eso solo suben la certeza si el texto también la respalda.</p>
+  <h3>Cómo usarla</h3>
+  <p>Toca el nivel de cualquier conexión en la ficha para ver su cálculo exacto. En la red, el control «Certeza mínima» oculta las conexiones por debajo del valor elegido.</p>
+  <p class="desc">Todas las conexiones se generaron automáticamente comparando los textos y pueden contener errores.</p>
+</dialog>
 <script src="vendor/brain.js"></script>
 <script src="app.js"></script>
 </body>
