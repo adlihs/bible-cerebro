@@ -12,12 +12,17 @@ Genera:
   ent.json              personas y lugares, menciones y parentescos
 """
 import collections
+import difflib
+import unicodedata
 import html
 import json
 import os
 import re
 import sqlite3
 import sys
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from desc_es import translate  # noqa: E402
 
 MIN_XREF_VOTES = 3  # referencias cruzadas con menos votos se omiten en la app
 
@@ -122,9 +127,29 @@ def main():
     # palabras muy frecuentes (artículos, conjunciones): solo el total
     dump(f"{out}/occ.json", {k: (v if len(v) <= 3000 else len(v)) for k, v in occ.items()})
 
-    ents = {}
+    def similar(a, b):
+        f = lambda x: "".join(c for c in unicodedata.normalize("NFD", x.lower()) if c.isalpha())
+        return difflib.SequenceMatcher(None, f(a), f(b)).ratio() >= 0.6
+
+    # nombre en español: cómo escribe la RV1909 el nombre (raíz del nombre propio)
+    def name_es(eid, name):
+        st = eid.split("=")[-1].split("«")[0].strip().upper()
+        r = renders.get(st)
+        if not r and len(st) > 5:
+            r = renders.get(st[:5])
+        if r:
+            w = r.most_common(1)[0][0].split("/")[-1].strip()
+            if w and w[0].isalpha() and " " not in w and similar(w, name):
+                return w[:1].upper() + w[1:]
+        return name
+    ents, en2es = {}, {}
     for eid, typ, name, desc, first in q("SELECT id,type,name,description,first_ref FROM entities"):
-        ents[eid] = {"t": typ, "n": name, "d": desc, "f": first, "m": [], "l": []}
+        ne = name_es(eid, name)
+        en2es.setdefault(name, ne)
+        ents[eid] = {"t": typ, "n": name, "ne": ne, "d": desc, "f": first, "m": [], "l": []}
+    name_re = re.compile(r"\b(" + "|".join(sorted(map(re.escape, en2es), key=len, reverse=True)) + r")\b")
+    for e in ents.values():
+        e["de"] = name_re.sub(lambda m: en2es[m.group(1)], translate(e["d"] or ""))
     for eid, vid in q("SELECT DISTINCT entity_id, verse_id FROM entity_mentions m JOIN verses v ON v.id=m.verse_id "
                       "ORDER BY v.ord"):
         ents[eid]["m"].append(vid)

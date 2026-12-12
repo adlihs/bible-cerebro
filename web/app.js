@@ -24,6 +24,8 @@ const GROUPS = [
 ];
 let GLOSA = 'es'; try { GLOSA = localStorage.getItem('cerebro-glosa') || 'es'; } catch (e) {}
 const gloss = w => GLOSA === 'es' ? (w[5] || w[4]) : (w[4] || w[5]);
+const eName = e => GLOSA === 'es' ? (e.ne || e.n) : e.n;
+const eDesc = e => GLOSA === 'es' ? (e.de || e.d) : e.d;
 const REL = {padre_madre: 'Padres', hermano: 'Hermanos', conyuge: 'Cónyuges', hijo: 'Hijos'};
 
 // ---------- carga de datos ----------
@@ -128,7 +130,7 @@ function makeNode(n) {
     blending: THREE.AdditiveBlending, depthWrite: false, opacity: n.center ? 0.9 : 0.65}));
   halo.scale.setScalar(r * (n.center ? 9 : 6)); grp.add(halo);
   if (n.center) centerHalo = halo;
-  const t = new SpriteText(n.short || n.label, n.center ? 5 : n.type === 'verso' ? 2.6 : 3);
+  const t = new SpriteText(nodeTitle(n), n.center ? 5 : n.type === 'verso' ? 2.6 : 3);
   t.fontFace = "'Noto Serif Hebrew', Inter, sans-serif"; t.fontWeight = n.center ? '600' : '400';
   t.color = n.center ? '#ffffff' : 'rgba(220,230,255,.85)'; t.material.depthWrite = false;
   t.position.y = r + (n.center ? 7 : 4); grp.add(t);
@@ -155,7 +157,7 @@ try {
   FG = B.ForceGraph3D({controlType: 'orbit'})(graphEl)
     .backgroundColor('#03040a').showNavInfo(false)
     .nodeThreeObject(makeNode)
-    .nodeLabel(n => `<div class="tip"><b>${esc(n.label)}</b>${n.sub ? '<br>' + esc(n.sub) : ''}</div>`)
+    .nodeLabel(n => { const [a, b] = tipText(n); return `<div class="tip"><b>${esc(a)}</b>${b ? '<br>' + esc(b) : ''}</div>`; })
     .linkColor(l => l.color).linkOpacity(0.28).linkWidth(l => l.w).linkCurvature(0.18)
     .linkDirectionalParticles(l => l.kind === 'cita' ? 4 : l.kind === 'alusion' ? 3 : 2)
     .linkDirectionalParticleSpeed(l => 0.003 + 0.009 * (l.cert ?? 0.5))
@@ -183,6 +185,16 @@ try {
   $('#hint').textContent = 'Este navegador no permite gráficos 3D (WebGL). Usa la vista Arco; las fichas funcionan igual.';
   console.warn('Sin WebGL:', err.message);
 }
+function tipText(n) {
+  if (n.type === 'verso') { const v = cachedVerse(n.id); return [refName(n.id), v ? ((GLOSA === 'es' ? v[1] : v[2]) || '').slice(0, 200) : '']; }
+  if (n.type === 'palabra') {
+    const lx = (LEX && LEX[n.strong]) || [];
+    const g = GLOSA === 'es' && lx[6]?.length ? lx[6].slice(0, 3).map(x => x[0]).join(', ') : lx[4];
+    return [`${lx[0] || n.strong} (${tr(lx[1])})`, `${n.strong} · ${g || ''}${n.count ? ` · ${n.count} versículos` : ''}`];
+  }
+  const e = ENT && ENT[n.key]; return e ? [eName(e), eDesc(e)] : [n.label, ''];
+}
+const nodeTitle = n => n.type === 'persona' || n.type === 'lugar' ? (ENT && ENT[n.key] ? eName(ENT[n.key]) : n.label) : (n.short || n.label);
 function flyTo(n) {
   if (!FG || n.x == null) return;
   const d = 90, k = 1 + d / Math.max(1, Math.hypot(n.x, n.y, n.z));
@@ -232,7 +244,7 @@ async function expandVerse(id, limit = 28) {
       if (n > 400 || n < 2) continue;
       const lx = L[s] || [];
       addNode('w:' + s, {type: 'palabra', strong: s, label: `${lx[0] || w[0]} (${tr(lx[1] || w[1])})`, short: lx[0] || w[0],
-        sub: `${s} · ${lx[4] || w[4]} · ${n} versículos`, color: NODE.palabra, lobe: isCenter ? LOBE.palabra : null});
+        count: n, color: NODE.palabra, lobe: isCenter ? LOBE.palabra : null});
       addLink(id, 'w:' + s, 'palabra', NODE.palabra, 0.35, 0.8);
     }
   }
@@ -398,7 +410,7 @@ async function showVerse(id) {
     <h3>Texto original <small>${isHeb ? 'hebreo / arameo · se lee de derecha a izquierda' : 'griego koiné'}</small></h3>
     <div class="glosa" role="group" aria-label="Idioma de la traducción"><span>Traducción de cada palabra:</span><button type="button" data-g="es" aria-pressed="${GLOSA === 'es'}">Español</button><button type="button" data-g="en" aria-pressed="${GLOSA === 'en'}">English</button></div>
     <div class="inter ${isHeb ? 'heb' : ''}">${v[3].map((w, i) => `<button class="w" data-s="${esc(w[2])}" type="button"><b>${esc(w[0])}</b><span>${esc(tr(w[1]))}</span><em>${esc(gloss(w))}</em><span>${esc(w[2])}</span></button>`).join('')}</div>
-    ${people.length ? `<h3>Personas y lugares nombrados</h3><div class="chips">${people.map(([k, e]) => `<button class="chip" data-e="${esc(k)}" type="button">${esc(e.n)} · ${e.t}</button>`).join('')}</div>` : ''}
+    ${people.length ? `<h3>Personas y lugares nombrados</h3><div class="chips">${people.map(([k, e]) => `<button class="chip" data-e="${esc(k)}" type="button">${esc(eName(e))} · ${e.t}</button>`).join('')}</div>` : ''}
     <h3>Conexiones <small>${es.length} en total</small></h3>
     ${Object.keys(TYPES).filter(t => by[t]).map(t => `
       <details ${t !== 'referencia_cruzada' || !by.cita ? 'open' : ''} data-t="${t}">
@@ -456,8 +468,8 @@ async function showEntity(k) {
   const fam = {}; for (const [r, o] of e.l) (fam[r] ||= []).push(o);
   card.innerHTML = `
     <p class="lbl">${e.t === 'persona' ? 'Persona' : 'Lugar'} · primera mención ${esc(e.f ? refName(e.f) : '')}</p>
-    <h2>${esc(e.n)}</h2><p class="desc">${esc(e.d)}</p>
-    ${Object.keys(fam).map(r => `<h3>${REL[r]}</h3><div class="chips">${fam[r].map(o => ENT[o] ? `<button class="chip" data-e="${esc(o)}" type="button">${esc(ENT[o].n)}</button>` : `<span class="chip">${esc(o.split('@')[0])}</span>`).join('')}</div>`).join('')}
+    <h2>${esc(eName(e))}</h2><p class="desc">${esc(eDesc(e))}</p>
+    ${Object.keys(fam).map(r => `<h3>${REL[r]}</h3><div class="chips">${fam[r].map(o => ENT[o] ? `<button class="chip" data-e="${esc(o)}" type="button">${esc(eName(ENT[o]))}</button>` : `<span class="chip">${esc(o.split('@')[0])}</span>`).join('')}</div>`).join('')}
     <h3>Dónde se nombra <small>${e.m.length} versículos</small></h3>
     ${bars(distribution(e.m))}
     <div class="list"></div>`;
@@ -507,6 +519,8 @@ card.addEventListener('click', ev => {
     for (const b of card.querySelectorAll('[data-g]')) b.setAttribute('aria-pressed', b.dataset.g === GLOSA);
     const v = cachedVerse(current);
     if (v) card.querySelectorAll('.inter .w em').forEach((em, i) => { em.textContent = gloss(v[3][i]); });
+    for (const c of card.querySelectorAll('.chip[data-e]')) { const e = ENT[c.dataset.e]; if (e) c.textContent = `${eName(e)} · ${e.t}`; }
+    if (FG) FG.nodeThreeObject(makeNode);
     return;
   }
   const a = ev.target.closest('[data-v],[data-s],[data-e]'); if (!a) return;
