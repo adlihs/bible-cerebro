@@ -296,6 +296,7 @@ async function drawArcs() {
   if (!arcOn) return;
   if (!ARCS) ARCS = await getJSON('data/arcs.json');
   const dpr = devicePixelRatio || 1, W = arcCv.clientWidth, H = arcCv.clientHeight;
+  if (W < 60 || H < 80) return;
   arcCv.width = W * dpr; arcCv.height = H * dpr;
   const g = arcCv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
   g.fillStyle = '#03040a'; g.fillRect(0, 0, W, H);
@@ -307,7 +308,7 @@ async function drawArcs() {
     const xa = x((M[a].start + M[a].end) / 2), xb = x((M[b].start + M[b].end) / 2), r = Math.abs(xb - xa) / 2;
     g.strokeStyle = sectionColor(BOOKS.findIndex(k => k.c === a));
     g.globalAlpha = (current ? 0.015 : 0.04) + (current ? 0.09 : 0.2) * Math.log(1 + n) / Math.log(1 + maxN); g.lineWidth = 1;
-    g.beginPath(); g.ellipse((xa + xb) / 2, base, r, Math.min(r, base - 30), 0, Math.PI, 2 * Math.PI); g.stroke();
+    g.beginPath(); g.ellipse((xa + xb) / 2, base, r, Math.max(0, Math.min(r, base - 30)), 0, Math.PI, 2 * Math.PI); g.stroke();
   }
   // libros
   g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
@@ -331,7 +332,7 @@ async function drawArcs() {
     const xb = x(vIndex(e[0])), r = Math.abs(xb - cx0) / 2 || 2;
     g.strokeStyle = TYPES[e[1]].c; g.globalAlpha = 0.35 + 0.6 * e[2];
     g.lineWidth = e[1] === 'referencia_cruzada' ? 1.6 : 3; g.shadowColor = TYPES[e[1]].c; g.shadowBlur = 14;
-    g.beginPath(); g.ellipse((cx0 + xb) / 2, base, r, Math.min(r, base - 20), 0, Math.PI, 2 * Math.PI); g.stroke();
+    g.beginPath(); g.ellipse((cx0 + xb) / 2, base, r, Math.max(0, Math.min(r, base - 20)), 0, Math.PI, 2 * Math.PI); g.stroke();
     g.beginPath(); g.arc(xb, base, 2.5, 0, 7); g.fillStyle = TYPES[e[1]].c; g.fill();
     arcHits.push([xb, firstId(e[0])]);
   }
@@ -570,6 +571,19 @@ const helpDlg = $('#help');
 function openHelp() { try { helpDlg.showModal(); } catch (e) { helpDlg.setAttribute('open', ''); } }
 $('#helpbtn').addEventListener('click', openHelp);
 helpDlg.addEventListener('click', e => { if (e.target === helpDlg || e.target.closest('[data-close]')) helpDlg.close(); });
+// pantalla completa: la red o la ficha ocupan toda el área
+function setExpand(which) {
+  const m = $('main'), cur = m.dataset.x;
+  const next = cur === which ? '' : which;
+  if (next) m.dataset.x = next; else delete m.dataset.x;
+  for (const b of document.querySelectorAll('.xp')) {
+    const on = b.dataset.x === next;
+    b.setAttribute('aria-pressed', on); b.textContent = on ? '⤡ Volver a vista dividida' : '⤢ Pantalla completa';
+  }
+  if (FG) (next === 'panel' ? FG.pauseAnimation() : arcOn || FG.resumeAnimation());
+}
+for (const b of document.querySelectorAll('.xp')) b.addEventListener('click', () => setExpand(b.dataset.x));
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && $('main').dataset.x && !helpDlg.open) setExpand($('main').dataset.x); });
 $('#views').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
 $('#reset').addEventListener('click', () => current && goVerse(current));
 $('#minc').addEventListener('input', e => { minCert = +e.target.value; $('#mincv').textContent = minCert.toFixed(1); });
