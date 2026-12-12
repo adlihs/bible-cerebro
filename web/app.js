@@ -132,8 +132,9 @@ function makeNode(n) {
   if (n.center) centerHalo = halo;
   const t = new SpriteText(nodeTitle(n), n.center ? 5 : n.type === 'verso' ? 2.6 : 3);
   t.fontFace = "'Noto Serif Hebrew', Inter, sans-serif"; t.fontWeight = n.center ? '600' : '400';
-  t.color = n.center ? '#ffffff' : 'rgba(220,230,255,.85)'; t.material.depthWrite = false;
-  t.position.y = r + (n.center ? 5 : 4); grp.add(t);
+  t.color = n.center ? '#b9c6e2' : 'rgba(205,215,240,.8)'; t.material.depthWrite = false;
+  if (n.center) { t.backgroundColor = 'rgba(3,4,10,.75)'; t.padding = 1.2; t.borderRadius = 2; t.borderWidth = 0.15; t.borderColor = 'rgba(130,150,255,.35)'; }
+  t.position.y = r + (n.center ? 7 : 4); grp.add(t);
   return grp;
 }
 function lobeForce() {
@@ -170,7 +171,7 @@ try {
   FG.d3Force('link').distance(l => 35 + 70 * (1 - (l.cert ?? 0.5)));
   FG.d3Force('lobe', lobeForce());
   FG.scene().add(starfield());
-  const bloom = new B.UnrealBloomPass(new B.THREE.Vector2(graphEl.clientWidth || 800, graphEl.clientHeight || 600), 1.25, 0.7, 0.05);
+  const bloom = new B.UnrealBloomPass(new B.THREE.Vector2(graphEl.clientWidth || 800, graphEl.clientHeight || 600), 1.1, 0.6, 0.22);
   FG.postProcessingComposer().addPass(bloom);
   const ctl = FG.controls(); ctl.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches; ctl.autoRotateSpeed = 0.55;
   ctl.addEventListener('start', () => { ctl.autoRotate = false; clearTimeout(idleTimer); });
