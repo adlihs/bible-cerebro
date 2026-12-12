@@ -37,6 +37,14 @@ Las conexiones `literal` y `lexica` (misma palabra o misma raíz) no se guardan:
 
 Límites conocidos: la detección de citas se basa en el texto inglés de la KJV, así que pierde citas muy parafraseadas (por ejemplo Rom 4:3 → Gén 15:6) y a veces propone una fuente alternativa incorrecta; por eso cada una lleva certeza y la frase que la respalda.
 
+## Glosas en español para el AT
+
+```
+python3 -I scripts/align_es.py cerebro.db
+```
+
+Alinea cada raíz hebrea/aramea con las palabras de la RV1909 del mismo versículo (modelo IBM 1 en ambas direcciones y enlace uno a uno). La glosa española de cada palabra es la palabra con que la RV1909 la traduce en ese lugar; prefijos y sufijos (y, el, en, mi, su…) vienen de una tabla fija. Es automático: la mayoría acierta, pero algunas palabras (sobre todo en arameo y en verbos poco frecuentes) pueden quedar mal. Correr antes de `export_web.py`.
+
 ## Paso 3: aplicación web (`web/`)
 
 Página privada en claude.ai: red 3D (3d-force-graph 1.80.2, MIT, en `web/vendor/`), ficha de cada versículo (RV1909, KJV, interlineal original, personas y lugares, conexiones con su justificación), ficha de cada palabra original (definición, apariciones, distribución por sección y autor) y ficha de cada persona o lugar (parentescos, menciones).

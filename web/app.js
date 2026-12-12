@@ -22,6 +22,8 @@ const GROUPS = [
   ['Pablo (Ro a Flm)', ['Rom','1Co','2Co','Gal','Eph','Php','Col','1Th','2Th','1Ti','2Ti','Tit','Phm']],
   ['Hebreos', ['Heb']], ['Santiago', ['Jas']], ['Pedro', ['1Pe','2Pe']], ['Judas', ['Jud']],
 ];
+let GLOSA = 'es'; try { GLOSA = localStorage.getItem('cerebro-glosa') || 'es'; } catch (e) {}
+const gloss = w => GLOSA === 'es' ? (w[5] || w[4]) : (w[4] || w[5]);
 const REL = {padre_madre: 'Padres', hermano: 'Hermanos', conyuge: 'Cónyuges', hijo: 'Hijos'};
 
 // ---------- carga de datos ----------
@@ -394,7 +396,8 @@ async function showVerse(id) {
     <p class="txt">${esc(v[1])}</p>
     <p class="txt en">${esc(v[2])}</p>
     <h3>Texto original <small>${isHeb ? 'hebreo / arameo · se lee de derecha a izquierda' : 'griego koiné'}</small></h3>
-    <div class="inter ${isHeb ? 'heb' : ''}">${v[3].map((w, i) => `<button class="w" data-s="${esc(w[2])}" type="button"><b>${esc(w[0])}</b><span>${esc(tr(w[1]))}</span><em>${esc(w[4])}</em><span>${esc(w[2])}</span></button>`).join('')}</div>
+    <div class="glosa" role="group" aria-label="Idioma de la traducción"><span>Traducción de cada palabra:</span><button type="button" data-g="es" aria-pressed="${GLOSA === 'es'}">Español</button><button type="button" data-g="en" aria-pressed="${GLOSA === 'en'}">English</button></div>
+    <div class="inter ${isHeb ? 'heb' : ''}">${v[3].map((w, i) => `<button class="w" data-s="${esc(w[2])}" type="button"><b>${esc(w[0])}</b><span>${esc(tr(w[1]))}</span><em>${esc(gloss(w))}</em><span>${esc(w[2])}</span></button>`).join('')}</div>
     ${people.length ? `<h3>Personas y lugares nombrados</h3><div class="chips">${people.map(([k, e]) => `<button class="chip" data-e="${esc(k)}" type="button">${esc(e.n)} · ${e.t}</button>`).join('')}</div>` : ''}
     <h3>Conexiones <small>${es.length} en total</small></h3>
     ${Object.keys(TYPES).filter(t => by[t]).map(t => `
@@ -402,7 +405,7 @@ async function showVerse(id) {
         <summary><i style="background:${TYPES[t].c}"></i>${TYPES[t].n} <small>${by[t].length} · ${esc(TYPES[t].d)}</small></summary>
         <div class="list"></div>
       </details>`).join('') || '<p class="desc">Este versículo todavía no tiene conexiones.</p>'}
-    <p class="note">Glosas: español en el NT, inglés en el AT (STEPBible). Texto hebreo: códice de Leningrado; griego: el que siguió la KJV. Certeza: 1 es máxima; las referencias cruzadas sin evidencia textual quedan bajas.</p>`;
+    <p class="note">Traducción de cada palabra: en el AT, el español sale de cómo la traduce la RV1909 en ese versículo (alineación automática, puede fallar en algunas palabras) y el inglés de STEPBible; en el NT ambas son de STEPBible. Texto hebreo: códice de Leningrado; griego: el que siguió la KJV. Certeza: 1 es máxima; las referencias cruzadas sin evidencia textual quedan bajas.</p>`;
   for (const d of card.querySelectorAll('details')) {
     const t = d.dataset.t; let shown = 0;
     const list = d.querySelector('.list');
@@ -428,8 +431,10 @@ async function showWord(s) {
   card.innerHTML = `
     <p class="lbl">${esc(lang)} · ${esc(lx[3])} · ${esc(s)}</p>
     <div class="big" lang="${lx[2] === 'grc' ? 'el' : 'he'}">${esc(lx[0])}</div>
-    <h2 style="font-size:26px">${esc(tr(lx[1]))} — ${esc(lx[4])}</h2>
-    <h3>Definición <small>léxico breve (STEPBible)</small></h3>
+    <h2 style="font-size:26px">${esc(tr(lx[1]))} — ${esc(GLOSA === 'es' && lx[6]?.length ? lx[6][0][0] : lx[4])}</h2>
+    ${lx[6]?.length ? `<h3>Cómo la traduce la Reina-Valera 1909 <small>veces</small></h3><div class="chips">${lx[6].map(([w, n]) => `<span class="chip">${esc(w)} · ${n}</span>`).join('')}</div>` : ''}
+    <p class="lbl">En inglés (STEPBible): ${esc(lx[4])}</p>
+    <h3>Definición <small>léxico breve (STEPBible), en inglés</small></h3>
     <div class="def">${esc(lx[5])}</div>
     ${related.length ? `<h3>Otros sentidos con el mismo número</h3><div class="chips">${related.map(k => `<button class="chip" data-s="${esc(k)}" type="button">${esc(k)} · ${esc(L[k][4])}</button>`).join('')}</div>` : ''}
     <h3>Dónde aparece <small>${total || 0} versículos</small></h3>
@@ -496,6 +501,14 @@ function goEntity(k) {
   select({type: e.t, key: k}, true);
 }
 card.addEventListener('click', ev => {
+  const gb = ev.target.closest('[data-g]');
+  if (gb) {
+    GLOSA = gb.dataset.g; try { localStorage.setItem('cerebro-glosa', GLOSA); } catch (e) {}
+    for (const b of card.querySelectorAll('[data-g]')) b.setAttribute('aria-pressed', b.dataset.g === GLOSA);
+    const v = cachedVerse(current);
+    if (v) card.querySelectorAll('.inter .w em').forEach((em, i) => { em.textContent = gloss(v[3][i]); });
+    return;
+  }
   const a = ev.target.closest('[data-v],[data-s],[data-e]'); if (!a) return;
   if (a.dataset.v) goVerse(a.dataset.v);
   else if (a.dataset.s) { if (a.dataset.s) goWord(a.dataset.s); }

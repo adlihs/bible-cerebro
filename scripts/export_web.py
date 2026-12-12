@@ -51,7 +51,7 @@ def main():
     for vid, surf, tr, st, morph, ge, gs in q(
             "SELECT verse_id,surface,translit,strong,morph,gloss_en,gloss_es FROM words "
             "WHERE in_kjv_text=1 ORDER BY verse_id,pos"):
-        words[vid].append([surf, tr, st or "", morph, gs or ge or ""])
+        words[vid].append([surf, tr, st or "", morph, ge or "", gs or ""])
     for b in books:
         vs = [[vid, rv, kjv, words.get(vid, [])] for vid, rv, kjv in
               q("SELECT id,rv1909,kjv FROM verses WHERE book=? ORDER BY ord", b["c"])]
@@ -97,9 +97,21 @@ def main():
             pairs[(a, b)] += 1
     dump(f"{out}/arcs.json", [[a, b, n] for (a, b), n in pairs.items() if n >= 3])
 
+    # cómo traduce la RV1909 cada raíz (glosas españolas sin prefijos ni sufijos)
+    affix = {"y", "en", "como", "a", "de", "que", "el", "mi", "tu", "su (de él)", "su (de ella)", "nuestro",
+             "vuestro", "su (de ellos)", "su (de ellas)", "me", "te", "lo", "la", "nos", "os", "los", "las"}
+    renders = collections.defaultdict(collections.Counter)
+    for st, gs, lang in q("SELECT strong, gloss_es, lang FROM words WHERE in_kjv_text=1 AND gloss_es IS NOT NULL"):
+        if lang == "grc":
+            renders[st][gs] += 1
+        else:
+            parts = [x.strip() for x in gs.split("/")]
+            core = [x for x in parts if x not in affix] or parts[-1:]
+            renders[st][core[0]] += 1
     lex = {}
     for s, l, tr, lang, morph, gl, d in q("SELECT strong,lemma,translit,lang,morph,gloss,definition FROM lexicon"):
-        lex[s] = [l, tr, lang, morph, gl, clean_def(d)]
+        es = [[w, n] for w, n in renders.get(s, collections.Counter()).most_common(8)]
+        lex[s] = [l, tr, lang, morph, gl, clean_def(d), es]
     dump(f"{out}/lex.json", lex)
 
     occ = collections.defaultdict(list)
