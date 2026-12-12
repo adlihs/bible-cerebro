@@ -87,6 +87,16 @@ def main():
     for b in books:
         dump(f"{out}/e/{b['c']}.json", per_book.get(b["c"], {}))
 
+    # resumen libro a libro para el fondo de la vista Arco
+    pairs = collections.Counter()
+    for src, dst, typ, votes in q("SELECT src,dst,type,votes FROM edges"):
+        if typ == "referencia_cruzada" and (votes or 0) < 10:
+            continue
+        a, b = sorted((code_of(src), code_of(dst)))
+        if a != b:
+            pairs[(a, b)] += 1
+    dump(f"{out}/arcs.json", [[a, b, n] for (a, b), n in pairs.items() if n >= 3])
+
     lex = {}
     for s, l, tr, lang, morph, gl, d in q("SELECT strong,lemma,translit,lang,morph,gloss,definition FROM lexicon"):
         lex[s] = [l, tr, lang, morph, gl, clean_def(d)]

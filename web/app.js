@@ -6,12 +6,12 @@ const norm = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim(
 const status = t => { $('#status').textContent = t || ''; };
 
 const TYPES = {
-  cita: {n: 'Citación', c: '#ff4d5a', d: 'El NT introduce una frase del AT con fórmula ("escrito está", "para que se cumpliese").'},
-  alusion: {n: 'Alusión verbal', c: '#ff9f43', d: 'El NT repite una frase del AT sin fórmula de cita.'},
-  frase_paralela: {n: 'Frase paralela', c: '#4aa3ff', d: 'Misma secuencia de raíces en hebreo o griego.'},
-  referencia_cruzada: {n: 'Referencia cruzada', c: '#8a96a3', d: 'Propuesta por lectores; se muestra la evidencia textual que la respalda.'},
+  cita: {n: 'Citación', c: '#ff3b6b', d: 'El NT introduce una frase del AT con fórmula ("escrito está", "para que se cumpliese").'},
+  alusion: {n: 'Alusión verbal', c: '#ffb020', d: 'El NT repite una frase del AT sin fórmula de cita.'},
+  frase_paralela: {n: 'Frase paralela', c: '#3ad7ff', d: 'Misma secuencia de raíces en hebreo o griego.'},
+  referencia_cruzada: {n: 'Referencia cruzada', c: '#7d8bff', d: 'Propuesta por lectores; se muestra la evidencia textual que la respalda.'},
 };
-const NODE = {centro: '#ffffff', AT: '#5b9bd5', NT: '#e05a5a', palabra: '#ffc23d', persona: '#c08cf0', lugar: '#d9a066'};
+const NODE = {centro: '#ffffff', AT: '#4cc9f0', NT: '#f72585', palabra: '#ffd166', persona: '#b388ff', lugar: '#ff9e6b'};
 const GROUPS = [
   ['Ley', ['Gen','Exo','Lev','Num','Deu']],
   ['Historia', ['Jos','Jdg','Rut','1Sa','2Sa','1Ki','2Ki','1Ch','2Ch','Ezr','Neh','Est']],
@@ -96,56 +96,128 @@ function parseQuery(s) {
   return {verse: `${b.c}.${ch}.${v}`};
 }
 
-// ---------- grafo ----------
+// ---------- grafo: vista Cerebro (3D) ----------
 const G = {nodes: [], links: []};
 const nodeMap = new Map(), linkSet = new Set();
 let minCert = 0.3;
 const hidden = new Set();
 const graphEl = $('#graph');
-let FG = null;
+// cada tipo de conexión ocupa su propio "lóbulo" alrededor del versículo central
+const LOBE = {
+  cita: [0, 120, 0], alusion: [110, 60, -20], frase_paralela: [-110, 40, 20], referencia_cruzada: [0, -110, 0],
+  palabra: [70, -20, 110], persona: [-70, -20, -110], lugar: [-80, 10, -100], familia: [-70, -20, -110],
+};
+let FG = null, B = null, haloTex = null, centerHalo = null, idleTimer = null;
+function makeHaloTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
+  const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  r.addColorStop(0, 'rgba(255,255,255,1)'); r.addColorStop(0.2, 'rgba(255,255,255,.55)');
+  r.addColorStop(0.5, 'rgba(255,255,255,.12)'); r.addColorStop(1, 'rgba(255,255,255,0)');
+  g.fillStyle = r; g.fillRect(0, 0, 128, 128);
+  return new B.THREE.CanvasTexture(c);
+}
+function makeNode(n) {
+  const {THREE, SpriteText} = B;
+  const grp = new THREE.Group();
+  const r = n.center ? 6 : n.type === 'verso' ? 2.2 : 2.6;
+  const core = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 20), new THREE.MeshBasicMaterial({color: n.color}));
+  grp.add(core);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({map: haloTex, color: n.color, transparent: true,
+    blending: THREE.AdditiveBlending, depthWrite: false, opacity: n.center ? 0.9 : 0.65}));
+  halo.scale.setScalar(r * (n.center ? 9 : 6)); grp.add(halo);
+  if (n.center) centerHalo = halo;
+  const t = new SpriteText(n.short || n.label, n.center ? 5 : n.type === 'verso' ? 2.6 : 3);
+  t.fontFace = "'Noto Serif Hebrew', Inter, sans-serif"; t.fontWeight = n.center ? '600' : '400';
+  t.color = n.center ? '#ffffff' : 'rgba(220,230,255,.85)'; t.material.depthWrite = false;
+  t.position.y = r + (n.center ? 7 : 4); grp.add(t);
+  return grp;
+}
+function lobeForce() {
+  let nodes = [];
+  const f = a => { for (const n of nodes) if (n.lobe) { n.vx += (n.lobe[0] - n.x) * 0.05 * a; n.vy += (n.lobe[1] - n.y) * 0.05 * a; n.vz += (n.lobe[2] - n.z) * 0.05 * a; } };
+  f.initialize = ns => { nodes = ns; };
+  return f;
+}
+function starfield() {
+  const {THREE} = B, N = 1800, pos = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const r = 500 + Math.random() * 900, th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+    pos.set([r * Math.sin(ph) * Math.cos(th), r * Math.sin(ph) * Math.sin(th), r * Math.cos(ph)], i * 3);
+  }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+  return new THREE.Points(g, new THREE.PointsMaterial({color: 0x8ea2ff, size: 1.6, transparent: true, opacity: 0.55, depthWrite: false}));
+}
 try {
-  FG = ForceGraph3D()(graphEl)
-    .backgroundColor('#0f1217')
-    .nodeLabel(n => `<div style="font:13px Inter,sans-serif;background:#0f1217ee;color:#e9ecf1;padding:6px 8px;border-radius:6px;max-width:320px">${esc(n.label)}${n.sub ? '<br><span style="color:#9aa3b2">' + esc(n.sub) + '</span>' : ''}</div>`)
-    .nodeColor(n => n.color).nodeVal(n => n.size).nodeOpacity(0.92).nodeResolution(12)
-    .linkColor(l => l.color).linkWidth(l => l.w).linkOpacity(0.55)
-    .linkDirectionalParticles(l => l.kind === 'cita' ? 2 : 0).linkDirectionalParticleWidth(2)
-    .cooldownTicks(150).warmupTicks(10)
-    .onNodeClick(n => select(n, true));
+  B = window.Brain; if (!B) throw new Error('biblioteca 3D no cargada');
+  haloTex = makeHaloTexture();
+  FG = B.ForceGraph3D({controlType: 'orbit'})(graphEl)
+    .backgroundColor('#03040a').showNavInfo(false)
+    .nodeThreeObject(makeNode)
+    .nodeLabel(n => `<div class="tip"><b>${esc(n.label)}</b>${n.sub ? '<br>' + esc(n.sub) : ''}</div>`)
+    .linkColor(l => l.color).linkOpacity(0.28).linkWidth(l => l.w).linkCurvature(0.18)
+    .linkDirectionalParticles(l => l.kind === 'cita' ? 4 : l.kind === 'alusion' ? 3 : 2)
+    .linkDirectionalParticleSpeed(l => 0.003 + 0.009 * (l.cert ?? 0.5))
+    .linkDirectionalParticleWidth(l => l.kind === 'referencia_cruzada' ? 1.2 : 2)
+    .linkDirectionalParticleColor(l => l.color)
+    .d3AlphaDecay(0.025).d3VelocityDecay(0.35)
+    .onNodeClick(n => { flyTo(n); select(n, true); })
+    .onNodeHover(n => { graphEl.style.cursor = n ? 'pointer' : ''; });
+  FG.d3Force('charge').strength(-70);
+  FG.d3Force('link').distance(l => 35 + 70 * (1 - (l.cert ?? 0.5)));
+  FG.d3Force('lobe', lobeForce());
+  FG.scene().add(starfield());
+  const bloom = new B.UnrealBloomPass(new B.THREE.Vector2(graphEl.clientWidth || 800, graphEl.clientHeight || 600), 1.25, 0.7, 0.05);
+  FG.postProcessingComposer().addPass(bloom);
+  const ctl = FG.controls(); ctl.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches; ctl.autoRotateSpeed = 0.55;
+  ctl.addEventListener('start', () => { ctl.autoRotate = false; clearTimeout(idleTimer); });
+  ctl.addEventListener('end', () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { ctl.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches; }, 9000); });
   const fit = () => FG.width(graphEl.clientWidth).height(graphEl.clientHeight);
   const ro = new ResizeObserver(fit); ro.observe(graphEl);
+  const pulse = t => { if (centerHalo) centerHalo.scale.setScalar(54 * (1 + 0.12 * Math.sin(t / 420))); requestAnimationFrame(pulse); };
+  requestAnimationFrame(pulse);
+  FG.cameraPosition({x: 0, y: 40, z: 300});
 } catch (err) {
   FG = null; graphEl.innerHTML = '';
-  $('#hint').textContent = 'Este navegador no permite gráficos 3D (WebGL), así que la red no se puede dibujar. Las fichas funcionan igual.';
+  $('#hint').textContent = 'Este navegador no permite gráficos 3D (WebGL). Usa la vista Arco; las fichas funcionan igual.';
   console.warn('Sin WebGL:', err.message);
+}
+function flyTo(n) {
+  if (!FG || n.x == null) return;
+  const d = 90, k = 1 + d / Math.max(1, Math.hypot(n.x, n.y, n.z));
+  FG.cameraPosition({x: n.x * k, y: n.y * k, z: n.z * k}, n, 1400);
 }
 
 function addNode(id, o) {
   if (nodeMap.has(id)) return nodeMap.get(id);
   const n = Object.assign({id}, o); nodeMap.set(id, n); G.nodes.push(n); return n;
 }
-function addLink(a, b, kind, color, w) {
+function addLink(a, b, kind, color, w, cert) {
   const k = a < b ? a + '|' + b + '|' + kind : b + '|' + a + '|' + kind;
   if (linkSet.has(k) || a === b) return; linkSet.add(k);
-  G.links.push({source: a, target: b, kind, color, w});
+  G.links.push({source: a, target: b, kind, color, w, cert});
 }
-function refresh() { if (FG) FG.graphData({nodes: G.nodes, links: G.links}); }
-function clearGraph() { G.nodes = []; G.links = []; nodeMap.clear(); linkSet.clear(); }
+function refresh() { if (FG) FG.graphData({nodes: G.nodes, links: G.links}); if (arcOn) drawArcs(); }
+function clearGraph() { G.nodes = []; G.links = []; nodeMap.clear(); linkSet.clear(); centerHalo = null; }
 
 function cachedVerse(id) { const m = verseIdx[bookOf(id)]; return m ? m[id] : null; }
-function verseNode(id, center) {
+const shortRef = id => refName(id).replace(/^(\d )?(\S{1,4})\S*/, (m, a, b) => (a || '') + b);
+function verseNode(id, center, kind) {
   const v = cachedVerse(id);
   const t = BK[bookOf(id)]?.t || 'AT';
-  return addNode(id, {type: 'verso', label: refName(id), sub: v ? (v[1] || '').slice(0, 140) : '',
-    color: center ? NODE.centro : NODE[t], size: center ? 14 : 4});
+  const n = addNode(id, {type: 'verso', label: refName(id), short: center ? refName(id) : shortRef(id),
+    sub: v ? (v[1] || '').slice(0, 160) : '', color: center ? NODE.centro : NODE[t], center: !!center,
+    lobe: center ? null : LOBE[kind] || null});
+  if (center) { n.fx = 0; n.fy = 0; n.fz = 0; }
+  return n;
 }
 async function expandVerse(id, limit = 28) {
   const es = (await edgesOf(id)).filter(e => !hidden.has(e[1]) && e[2] >= minCert);
+  const isCenter = nodeMap.get(id)?.center;
   for (const e of es.slice(0, limit)) {
     const o = firstId(e[0]);
     if (!BK[bookOf(o)]) continue;
-    verseNode(o, false);
-    addLink(id, o, e[1], TYPES[e[1]].c, e[1] === 'referencia_cruzada' ? 0.6 : 1.6);
+    verseNode(o, false, isCenter ? e[1] : null);
+    addLink(id, o, e[1], TYPES[e[1]].c, e[1] === 'referencia_cruzada' ? 0.25 : 0.7, e[2]);
   }
   // palabras originales poco frecuentes y personas/lugares nombrados
   const v = await verse(id);
@@ -157,37 +229,124 @@ async function expandVerse(id, limit = 28) {
       const n = Array.isArray(O[s]) ? O[s].length : 99999;
       if (n > 400 || n < 2) continue;
       const lx = L[s] || [];
-      addNode('w:' + s, {type: 'palabra', strong: s, label: `${lx[0] || w[0]} (${tr(lx[1] || w[1])})`,
-        sub: `${s} · ${lx[4] || w[4]} · ${n} versículos`, color: NODE.palabra, size: 3 + Math.min(6, 60 / n)});
-      addLink(id, 'w:' + s, 'palabra', '#ffc23d', 0.8);
+      addNode('w:' + s, {type: 'palabra', strong: s, label: `${lx[0] || w[0]} (${tr(lx[1] || w[1])})`, short: lx[0] || w[0],
+        sub: `${s} · ${lx[4] || w[4]} · ${n} versículos`, color: NODE.palabra, lobe: isCenter ? LOBE.palabra : null});
+      addLink(id, 'w:' + s, 'palabra', NODE.palabra, 0.35, 0.8);
     }
   }
   if (!hidden.has('persona')) {
     await ents();
     for (const k of ENT_BY_VERSE[id] || []) {
       const e = ENT[k];
-      addNode('e:' + k, {type: e.t, key: k, label: e.n, sub: e.d, color: NODE[e.t], size: 5});
-      addLink(id, 'e:' + k, e.t, NODE[e.t], 0.8);
+      addNode('e:' + k, {type: e.t, key: k, label: e.n, sub: e.d, color: NODE[e.t], lobe: isCenter ? LOBE[e.t] : null});
+      addLink(id, 'e:' + k, e.t, NODE[e.t], 0.35, 0.8);
     }
   }
 }
 async function expandWord(s) {
   const O = await occ(); const list = Array.isArray(O[s]) ? O[s] : [];
-  const step = Math.max(1, Math.floor(list.length / 14));
-  for (let i = 0; i < list.length && i / step < 14; i += step) {
-    verseNode(list[i], false); addLink('w:' + s, list[i], 'palabra', '#ffc23d', 0.8);
+  const step = Math.max(1, Math.floor(list.length / 16));
+  for (let i = 0; i < list.length && i / step < 16; i += step) {
+    verseNode(list[i], false); addLink('w:' + s, list[i], 'palabra', NODE.palabra, 0.35, 0.7);
   }
 }
 async function expandEntity(k) {
-  const e = ENT[k]; const step = Math.max(1, Math.floor(e.m.length / 12));
-  for (let i = 0; i < e.m.length && i / step < 12; i += step) {
-    verseNode(e.m[i], false); addLink('e:' + k, e.m[i], e.t, NODE[e.t], 0.8);
+  const e = ENT[k]; const step = Math.max(1, Math.floor(e.m.length / 14));
+  for (let i = 0; i < e.m.length && i / step < 14; i += step) {
+    verseNode(e.m[i], false); addLink('e:' + k, e.m[i], e.t, NODE[e.t], 0.35, 0.7);
   }
   for (const [rel, other] of e.l) {
     if (!ENT[other]) continue;
-    addNode('e:' + other, {type: ENT[other].t, key: other, label: ENT[other].n, sub: ENT[other].d, color: NODE[ENT[other].t], size: 5});
-    addLink('e:' + k, 'e:' + other, 'familia', '#c08cf0', 1.2);
+    addNode('e:' + other, {type: ENT[other].t, key: other, label: ENT[other].n, sub: ENT[other].d, color: NODE[ENT[other].t]});
+    addLink('e:' + k, 'e:' + other, 'familia', NODE.persona, 0.5, 0.9);
   }
+}
+
+// ---------- vista Arco: los 66 libros en línea, arcos hacia cada conexión ----------
+const arcCv = $('#arcs');
+let arcOn = false, ARCS = null, arcHits = [];
+const SECTION = [
+  ['Ley', 5, '#4cc9f0'], ['Historia', 12, '#4895ef'], ['Poesía', 5, '#7b5cff'], ['Profetas', 17, '#b5179e'],
+  ['Evangelios', 4, '#f72585'], ['Hechos', 1, '#ff6d00'], ['Cartas', 21, '#ffb703'], ['Apocalipsis', 1, '#ff4d5a'],
+];
+function verseOffset() {
+  if (verseOffset.m) return verseOffset.m;
+  const m = {}; let o = 0;
+  for (const b of BOOKS) { m[b.c] = {start: o, ch: []}; let c = 0; for (const n of b.ch) { m[b.c].ch.push(o + c); c += n; } o += c; m[b.c].end = o; }
+  m.total = o; verseOffset.m = m; return m;
+}
+const vIndex = id => { const [b, c, v] = firstId(id).split('.'); const m = verseOffset()[b]; return m ? m.ch[c - 1] + (+v - 1) : 0; };
+function sectionColor(i) { let k = 0; for (const [, n, c] of SECTION) { if (i < k + n) return c; k += n; } return '#888'; }
+async function drawArcs() {
+  if (!arcOn) return;
+  if (!ARCS) ARCS = await getJSON('data/arcs.json');
+  const dpr = devicePixelRatio || 1, W = arcCv.clientWidth, H = arcCv.clientHeight;
+  arcCv.width = W * dpr; arcCv.height = H * dpr;
+  const g = arcCv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0);
+  g.fillStyle = '#03040a'; g.fillRect(0, 0, W, H);
+  const M = verseOffset(), pad = 18, base = H * 0.74, x = i => pad + (W - 2 * pad) * i / M.total;
+  // fondo: miles de conexiones resumidas libro a libro
+  g.globalCompositeOperation = 'lighter';
+  const maxN = Math.max(...ARCS.map(a => a[2]));
+  for (const [a, b, n] of ARCS) {
+    const xa = x((M[a].start + M[a].end) / 2), xb = x((M[b].start + M[b].end) / 2), r = Math.abs(xb - xa) / 2;
+    g.strokeStyle = sectionColor(BOOKS.findIndex(k => k.c === a));
+    g.globalAlpha = (current ? 0.015 : 0.04) + (current ? 0.09 : 0.2) * Math.log(1 + n) / Math.log(1 + maxN); g.lineWidth = 1;
+    g.beginPath(); g.ellipse((xa + xb) / 2, base, r, Math.min(r, base - 30), 0, Math.PI, 2 * Math.PI); g.stroke();
+  }
+  // libros
+  g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+  BOOKS.forEach((b, i) => {
+    g.fillStyle = sectionColor(i); g.fillRect(x(M[b.c].start), base + 4, Math.max(1, x(M[b.c].end) - x(M[b.c].start) - 1), 10);
+  });
+  g.font = '12px Inter, sans-serif'; g.fillStyle = '#9aa7c7'; g.textAlign = 'center';
+  let k = 0;
+  for (const [name, n] of SECTION) {
+    const a = BOOKS[k].c, z = BOOKS[k + n - 1].c; k += n;
+    const cx = (x(M[a].start) + x(M[z].end)) / 2;
+    g.save(); g.translate(cx, base + 30); if (W < 700) g.rotate(-0.5); g.fillText(name, 0, 0); g.restore();
+  }
+  // conexiones del versículo actual
+  arcHits = [];
+  if (!current) return;
+  const cx0 = x(vIndex(current));
+  const es = (await edgesOf(current)).filter(e => !hidden.has(e[1]) && e[2] >= minCert).slice(0, 220);
+  g.globalCompositeOperation = 'lighter';
+  for (const e of es.slice().reverse()) {
+    const xb = x(vIndex(e[0])), r = Math.abs(xb - cx0) / 2 || 2;
+    g.strokeStyle = TYPES[e[1]].c; g.globalAlpha = 0.35 + 0.6 * e[2];
+    g.lineWidth = e[1] === 'referencia_cruzada' ? 1.6 : 3; g.shadowColor = TYPES[e[1]].c; g.shadowBlur = 14;
+    g.beginPath(); g.ellipse((cx0 + xb) / 2, base, r, Math.min(r, base - 20), 0, Math.PI, 2 * Math.PI); g.stroke();
+    g.beginPath(); g.arc(xb, base, 2.5, 0, 7); g.fillStyle = TYPES[e[1]].c; g.fill();
+    arcHits.push([xb, firstId(e[0])]);
+  }
+  g.shadowBlur = 16; g.shadowColor = '#fff'; g.globalAlpha = 1; g.fillStyle = '#fff';
+  g.beginPath(); g.arc(cx0, base, 5, 0, 7); g.fill(); g.shadowBlur = 0;
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#e9ecf1'; g.font = '600 14px Inter, sans-serif'; g.textAlign = cx0 > W / 2 ? 'right' : 'left';
+  g.fillText(refName(current) + ` · ${es.length} conexiones`, cx0 + (cx0 > W / 2 ? -10 : 10), base - 10);
+}
+arcCv.addEventListener('mousemove', ev => {
+  const r = arcCv.getBoundingClientRect(), mx = ev.clientX - r.left;
+  const hit = arcHits.reduce((b, h) => Math.abs(h[0] - mx) < Math.abs((b?.[0] ?? 1e9) - mx) ? h : b, null);
+  const near = hit && Math.abs(hit[0] - mx) < 6;
+  arcCv.style.cursor = near ? 'pointer' : ''; arcCv.title = near ? refName(hit[1]) : '';
+});
+arcCv.addEventListener('click', ev => {
+  const r = arcCv.getBoundingClientRect(), mx = ev.clientX - r.left;
+  const hit = arcHits.reduce((b, h) => Math.abs(h[0] - mx) < Math.abs((b?.[0] ?? 1e9) - mx) ? h : b, null);
+  if (hit && Math.abs(hit[0] - mx) < 6) goVerse(hit[1]);
+});
+const arcRo = new ResizeObserver(() => arcOn && drawArcs()); arcRo.observe(arcCv);
+function setView(v) {
+  arcOn = v === 'arco';
+  arcCv.hidden = !arcOn; graphEl.style.visibility = arcOn ? 'hidden' : '';
+  if (FG) FG.pauseAnimation && (arcOn ? FG.pauseAnimation() : FG.resumeAnimation());
+  for (const b of document.querySelectorAll('#views button')) b.setAttribute('aria-pressed', b.dataset.view === v);
+  $('#hint').textContent = arcOn ? 'Los 66 libros de Génesis a Apocalipsis. Cada arco es una conexión del versículo actual; clic en un extremo para ir a él.'
+    : (FG ? 'Clic en un nodo para ver su ficha y expandir sus conexiones. Arrastra para girar, rueda para acercar.' : $('#hint').textContent);
+  try { localStorage.setItem('cerebro-vista', v); } catch (e) {}
+  if (arcOn) drawArcs();
 }
 
 // ---------- fichas ----------
@@ -357,6 +516,7 @@ $('#f').addEventListener('submit', ev => {
   if (!r) { status('No entendí la búsqueda. Prueba "Juan 3:16" o "H2617".'); return; }
   if (r.verse) goVerse(r.verse); else goWord(r.strong);
 });
+$('#views').addEventListener('click', e => { const b = e.target.closest('[data-view]'); if (b) setView(b.dataset.view); });
 $('#reset').addEventListener('click', () => current && goVerse(current));
 $('#minc').addEventListener('input', e => { minCert = +e.target.value; $('#mincv').textContent = minCert.toFixed(1); });
 $('#minc').addEventListener('change', () => current && goVerse(current));
@@ -383,6 +543,8 @@ window.addEventListener('hashchange', () => { const id = fromHash(); if (id && i
     BOOKS = await getJSON('data/books.json');
     for (const b of BOOKS) BK[b.c] = b;
     bk.innerHTML = BOOKS.map(b => `<option value="${b.c}">${esc(b.n)}</option>`).join('');
+    let v0 = 'cerebro'; try { v0 = localStorage.getItem('cerebro-vista') || (FG ? 'cerebro' : 'arco'); } catch (e) {}
+    setView(FG ? v0 : 'arco');
     goVerse(fromHash() || 'Gen.3.15');
   } catch (err) { status('No se pudieron cargar los datos: ' + err.message); }
 })();
