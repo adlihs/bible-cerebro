@@ -110,6 +110,7 @@ try {
     .nodeColor(n => n.color).nodeVal(n => n.size).nodeOpacity(0.92).nodeResolution(12)
     .linkColor(l => l.color).linkWidth(l => l.w).linkOpacity(0.55)
     .linkDirectionalParticles(l => l.kind === 'cita' ? 2 : 0).linkDirectionalParticleWidth(2)
+    .cooldownTicks(150).warmupTicks(10)
     .onNodeClick(n => select(n, true));
   const fit = () => FG.width(graphEl.clientWidth).height(graphEl.clientHeight);
   const ro = new ResizeObserver(fit); ro.observe(graphEl);
@@ -131,8 +132,9 @@ function addLink(a, b, kind, color, w) {
 function refresh() { if (FG) FG.graphData({nodes: G.nodes, links: G.links}); }
 function clearGraph() { G.nodes = []; G.links = []; nodeMap.clear(); linkSet.clear(); }
 
-async function verseNode(id, center) {
-  const v = await verse(id);
+function cachedVerse(id) { const m = verseIdx[bookOf(id)]; return m ? m[id] : null; }
+function verseNode(id, center) {
+  const v = cachedVerse(id);
   const t = BK[bookOf(id)]?.t || 'AT';
   return addNode(id, {type: 'verso', label: refName(id), sub: v ? (v[1] || '').slice(0, 140) : '',
     color: center ? NODE.centro : NODE[t], size: center ? 14 : 4});
@@ -142,7 +144,7 @@ async function expandVerse(id, limit = 28) {
   for (const e of es.slice(0, limit)) {
     const o = firstId(e[0]);
     if (!BK[bookOf(o)]) continue;
-    await verseNode(o, false);
+    verseNode(o, false);
     addLink(id, o, e[1], TYPES[e[1]].c, e[1] === 'referencia_cruzada' ? 0.6 : 1.6);
   }
   // palabras originales poco frecuentes y personas/lugares nombrados
@@ -173,13 +175,13 @@ async function expandWord(s) {
   const O = await occ(); const list = Array.isArray(O[s]) ? O[s] : [];
   const step = Math.max(1, Math.floor(list.length / 14));
   for (let i = 0; i < list.length && i / step < 14; i += step) {
-    await verseNode(list[i], false); addLink('w:' + s, list[i], 'palabra', '#ffc23d', 0.8);
+    verseNode(list[i], false); addLink('w:' + s, list[i], 'palabra', '#ffc23d', 0.8);
   }
 }
 async function expandEntity(k) {
   const e = ENT[k]; const step = Math.max(1, Math.floor(e.m.length / 12));
   for (let i = 0; i < e.m.length && i / step < 12; i += step) {
-    await verseNode(e.m[i], false); addLink('e:' + k, e.m[i], e.t, NODE[e.t], 0.8);
+    verseNode(e.m[i], false); addLink('e:' + k, e.m[i], e.t, NODE[e.t], 0.8);
   }
   for (const [rel, other] of e.l) {
     if (!ENT[other]) continue;
@@ -189,6 +191,18 @@ async function expandEntity(k) {
 }
 
 // ---------- fichas ----------
+// rellena los textos de vista previa sin bloquear la página: un libro a la vez
+let fillGen = 0;
+async function fillPreviews(root) {
+  const gen = ++fillGen;
+  for (const el of root.querySelectorAll('.prev[data-p]:empty')) {
+    if (gen !== fillGen || !el.isConnected) return;
+    const v = await verse(el.dataset.p).catch(() => null);
+    el.textContent = v ? v[1] : '';
+    const f = el.parentElement.querySelector('small[data-f]');
+    if (f && v) { const w = v[3].find(w => w[2] === f.dataset.f); if (w) f.textContent = `${w[0]} · ${w[3]}`; }
+  }
+}
 const card = $('#card');
 function bars(counts, total) {
   const max = Math.max(1, ...counts.map(c => c[1]));
@@ -235,14 +249,12 @@ async function showVerse(id) {
     const list = d.querySelector('.list');
     const more = async () => {
       const chunk = by[t].slice(shown, shown + 15); shown += chunk.length;
-      const rows = await Promise.all(chunk.map(async e => {
-        const tv = await verse(firstId(e[0]));
-        return `<div class="conn"><a data-v="${esc(firstId(e[0]))}">${esc(refName(e[0]))}</a> <span class="bar" title="certeza ${e[2]}"><s style="width:${e[2] * 100}%"></s></span><small>${e[2].toFixed(2)}</small>
-          <div class="prev">${esc(tv ? tv[1] : '')}</div><div class="why">${esc(whyText(t, e[3], L))}</div></div>`;
-      }));
+      const rows = chunk.map(e => `<div class="conn"><a data-v="${esc(firstId(e[0]))}">${esc(refName(e[0]))}</a> <span class="bar" title="certeza ${e[2]}"><s style="width:${e[2] * 100}%"></s></span><small>${e[2].toFixed(2)}</small>
+          <div class="prev" data-p="${esc(firstId(e[0]))}"></div><div class="why">${esc(whyText(t, e[3], L))}</div></div>`);
       list.querySelector('.more')?.remove();
       list.insertAdjacentHTML('beforeend', rows.join('') + (shown < by[t].length ? `<button class="more" type="button">Ver ${Math.min(15, by[t].length - shown)} más</button>` : ''));
       list.querySelector('.more')?.addEventListener('click', more);
+      fillPreviews(list);
     };
     if (d.open) more(); else d.addEventListener('toggle', () => { if (d.open && !shown) more(); }, {once: true});
   }
@@ -267,13 +279,11 @@ async function showWord(s) {
   let shown = 0; const box = card.querySelector('.list');
   const more = async () => {
     const chunk = list.slice(shown, shown + 20); shown += chunk.length;
-    const rows = await Promise.all(chunk.map(async id => {
-      const v = await verse(id); const w = v ? v[3].find(w => w[2] === s) : null;
-      return `<div class="conn"><a data-v="${esc(id)}">${esc(refName(id))}</a> ${w ? `<small>${esc(w[0])} · ${esc(w[3])}</small>` : ''}<div class="prev">${esc(v ? v[1] : '')}</div></div>`;
-    }));
+    const rows = chunk.map(id => `<div class="conn"><a data-v="${esc(id)}">${esc(refName(id))}</a> <small data-f="${esc(s)}"></small><div class="prev" data-p="${esc(id)}"></div></div>`);
     box.querySelector('.more')?.remove();
     box.insertAdjacentHTML('beforeend', rows.join('') + (shown < list.length ? `<button class="more" type="button">Ver ${Math.min(20, list.length - shown)} más</button>` : ''));
     box.querySelector('.more')?.addEventListener('click', more);
+    fillPreviews(box);
   };
   if (list.length) more();
 }
@@ -290,11 +300,11 @@ async function showEntity(k) {
   let shown = 0; const box = card.querySelector('.list');
   const more = async () => {
     const chunk = e.m.slice(shown, shown + 20); shown += chunk.length;
-    const rows = await Promise.all(chunk.map(async id => { const v = await verse(id);
-      return `<div class="conn"><a data-v="${esc(id)}">${esc(refName(id))}</a><div class="prev">${esc(v ? v[1] : '')}</div></div>`; }));
+    const rows = chunk.map(id => `<div class="conn"><a data-v="${esc(id)}">${esc(refName(id))}</a><div class="prev" data-p="${esc(id)}"></div></div>`);
     box.querySelector('.more')?.remove();
     box.insertAdjacentHTML('beforeend', rows.join('') + (shown < e.m.length ? `<button class="more" type="button">Ver ${Math.min(20, e.m.length - shown)} más</button>` : ''));
     box.querySelector('.more')?.addEventListener('click', more);
+    fillPreviews(box);
   };
   more();
 }
@@ -305,12 +315,12 @@ async function select(n, fromGraph) {
   try {
     if (n.type === 'verso') {
       current = n.id;
-      if (!fromGraph) { clearGraph(); await verseNode(n.id, true); }
-      await expandVerse(n.id, fromGraph ? 12 : 28); refresh();
-      await showVerse(n.id); setPickers(n.id);
+      if (!fromGraph) { clearGraph(); await verse(n.id); verseNode(n.id, true); refresh(); }
+      setPickers(n.id);
+      await Promise.all([showVerse(n.id), expandVerse(n.id, fromGraph ? 12 : 28).then(refresh)]);
       if (!fromGraph) history.replaceState(null, '', '#' + n.id.replace(/\./g, '-'));
-    } else if (n.type === 'palabra') { await expandWord(n.strong); refresh(); await showWord(n.strong); }
-    else { await expandEntity(n.key); refresh(); await showEntity(n.key); }
+    } else if (n.type === 'palabra') { await Promise.all([showWord(n.strong), expandWord(n.strong).then(refresh)]); }
+    else { await ents(); await Promise.all([showEntity(n.key), expandEntity(n.key).then(refresh)]); }
     status('');
     $('#panel').scrollTop = 0;
   } catch (err) { status('Error: ' + err.message); console.error(err); }
