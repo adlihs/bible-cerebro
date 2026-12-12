@@ -11,7 +11,7 @@ const TYPES = {
   frase_paralela: {n: 'Frase paralela', c: '#3ad7ff', d: 'Misma secuencia de raíces en hebreo o griego.'},
   referencia_cruzada: {n: 'Referencia cruzada', c: '#7d8bff', d: 'Propuesta por lectores; se muestra la evidencia textual que la respalda.'},
 };
-const NODE = {centro: '#ffffff', AT: '#4cc9f0', NT: '#f72585', palabra: '#ffd166', persona: '#b388ff', lugar: '#ff9e6b'};
+const NODE = {centro: '#c9d6ee', AT: '#4cc9f0', NT: '#f72585', palabra: '#ffd166', persona: '#b388ff', lugar: '#ff9e6b'};
 const GROUPS = [
   ['Ley', ['Gen','Exo','Lev','Num','Deu']],
   ['Historia', ['Jos','Jdg','Rut','1Sa','2Sa','1Ki','2Ki','1Ch','2Ch','Ezr','Neh','Est']],
@@ -123,17 +123,17 @@ function makeHaloTexture() {
 function makeNode(n) {
   const {THREE, SpriteText} = B;
   const grp = new THREE.Group();
-  const r = n.center ? 6 : n.type === 'verso' ? 2.2 : 2.6;
+  const r = n.center ? 3.8 : n.type === 'verso' ? 2.2 : 2.6;
   const core = new THREE.Mesh(new THREE.SphereGeometry(r, 20, 20), new THREE.MeshBasicMaterial({color: n.color}));
   grp.add(core);
   const halo = new THREE.Sprite(new THREE.SpriteMaterial({map: haloTex, color: n.color, transparent: true,
-    blending: THREE.AdditiveBlending, depthWrite: false, opacity: n.center ? 0.9 : 0.65}));
-  halo.scale.setScalar(r * (n.center ? 9 : 6)); grp.add(halo);
+    blending: THREE.AdditiveBlending, depthWrite: false, opacity: n.center ? 0.4 : 0.65}));
+  halo.scale.setScalar(r * 6); halo.userData.base = r * 6; grp.add(halo);
   if (n.center) centerHalo = halo;
   const t = new SpriteText(nodeTitle(n), n.center ? 5 : n.type === 'verso' ? 2.6 : 3);
   t.fontFace = "'Noto Serif Hebrew', Inter, sans-serif"; t.fontWeight = n.center ? '600' : '400';
   t.color = n.center ? '#ffffff' : 'rgba(220,230,255,.85)'; t.material.depthWrite = false;
-  t.position.y = r + (n.center ? 7 : 4); grp.add(t);
+  t.position.y = r + (n.center ? 5 : 4); grp.add(t);
   return grp;
 }
 function lobeForce() {
@@ -177,7 +177,7 @@ try {
   ctl.addEventListener('end', () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { ctl.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches; }, 9000); });
   const fit = () => FG.width(graphEl.clientWidth).height(graphEl.clientHeight);
   const ro = new ResizeObserver(fit); ro.observe(graphEl);
-  const pulse = t => { if (centerHalo) centerHalo.scale.setScalar(54 * (1 + 0.12 * Math.sin(t / 420))); requestAnimationFrame(pulse); };
+  const pulse = t => { if (centerHalo) centerHalo.scale.setScalar(centerHalo.userData.base * (1 + 0.08 * Math.sin(t / 420))); requestAnimationFrame(pulse); };
   requestAnimationFrame(pulse);
   FG.cameraPosition({x: 0, y: 40, z: 300});
 } catch (err) {
