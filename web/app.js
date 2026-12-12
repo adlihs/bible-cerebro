@@ -111,7 +111,9 @@ const LOBE = {
   cita: [0, 120, 0], alusion: [110, 60, -20], frase_paralela: [-110, 40, 20], referencia_cruzada: [0, -110, 0],
   palabra: [70, -20, 110], persona: [-70, -20, -110], lugar: [-80, 10, -100], familia: [-70, -20, -110],
 };
-let FG = null, B = null, haloTex = null, centerHalo = null, idleTimer = null;
+let FG = null, B = null, haloTex = null, centerHalo = null, idleTimer = null, needFit = false, labelScale = 1;
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let spin = !reduced;
 function makeHaloTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d'), r = g.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -130,7 +132,7 @@ function makeNode(n) {
     blending: THREE.AdditiveBlending, depthWrite: false, opacity: n.center ? 0.4 : 0.65}));
   halo.scale.setScalar(r * 6); halo.userData.base = r * 6; grp.add(halo);
   if (n.center) centerHalo = halo;
-  const t = new SpriteText(nodeTitle(n), n.center ? 5 : n.type === 'verso' ? 2.6 : 3);
+  const t = new SpriteText(nodeTitle(n), (n.center ? 5 : n.type === 'verso' ? 2.6 : 3) * labelScale);
   t.fontFace = "'Noto Serif Hebrew', Inter, sans-serif"; t.fontWeight = n.center ? '600' : '400';
   t.color = n.center ? '#b9c6e2' : 'rgba(205,215,240,.8)'; t.material.depthWrite = false;
   if (n.center) { t.backgroundColor = 'rgba(3,4,10,.75)'; t.padding = 1.2; t.borderRadius = 2; t.borderWidth = 0.15; t.borderColor = 'rgba(130,150,255,.35)'; }
@@ -166,6 +168,9 @@ try {
     .linkDirectionalParticleColor(l => l.color)
     .d3AlphaDecay(0.025).d3VelocityDecay(0.35)
     .onNodeClick(n => { flyTo(n); select(n, true); })
+    .onNodeDragEnd(n => { if (!n.center) { n.fx = n.x; n.fy = n.y; n.fz = n.z; } })
+    .cooldownTicks(220)
+    .onEngineStop(() => { if (needFit) { needFit = false; FG.zoomToFit(700, 40); } })
     .onNodeHover(n => { graphEl.style.cursor = n ? 'pointer' : ''; });
   FG.d3Force('charge').strength(-70);
   FG.d3Force('link').distance(l => 35 + 70 * (1 - (l.cert ?? 0.5)));
@@ -173,9 +178,10 @@ try {
   FG.scene().add(starfield());
   const bloom = new B.UnrealBloomPass(new B.THREE.Vector2(graphEl.clientWidth || 800, graphEl.clientHeight || 600), 1.1, 0.6, 0.22);
   FG.postProcessingComposer().addPass(bloom);
-  const ctl = FG.controls(); ctl.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches; ctl.autoRotateSpeed = 0.55;
-  ctl.addEventListener('start', () => { ctl.autoRotate = false; clearTimeout(idleTimer); });
-  ctl.addEventListener('end', () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { ctl.autoRotate = !matchMedia('(prefers-reduced-motion: reduce)').matches; }, 9000); });
+  const ctl = FG.controls(); ctl.autoRotate = spin; ctl.autoRotateSpeed = 0.5;
+  ctl.enableDamping = true; ctl.dampingFactor = 0.12; ctl.screenSpacePanning = true; ctl.zoomSpeed = 0.9;
+  ctl.addEventListener('start', () => { ctl.autoRotate = false; needFit = false; clearTimeout(idleTimer); });
+  ctl.addEventListener('end', () => { clearTimeout(idleTimer); idleTimer = setTimeout(() => { ctl.autoRotate = spin; }, 12000); });
   const fit = () => FG.width(graphEl.clientWidth).height(graphEl.clientHeight);
   const ro = new ResizeObserver(fit); ro.observe(graphEl);
   const pulse = t => { if (centerHalo) centerHalo.scale.setScalar(centerHalo.userData.base * (1 + 0.08 * Math.sin(t / 420))); requestAnimationFrame(pulse); };
@@ -354,13 +360,54 @@ arcCv.addEventListener('click', ev => {
   if (hit && Math.abs(hit[0] - mx) < 6) goVerse(hit[1]);
 });
 const arcRo = new ResizeObserver(() => arcOn && drawArcs()); arcRo.observe(arcCv);
+// ---------- controles de navegación de la red ----------
+function zoomBy(f) {
+  if (!FG) return;
+  const c = FG.camera().position, t = FG.controls().target;
+  FG.cameraPosition({x: t.x + (c.x - t.x) * f, y: t.y + (c.y - t.y) * f, z: t.z + (c.z - t.z) * f}, {x: t.x, y: t.y, z: t.z}, 350);
+}
+function orbit(dx, dy) {
+  if (!FG) return;
+  const c = FG.camera().position, t = FG.controls().target;
+  const v = [c.x - t.x, c.y - t.y, c.z - t.z], r = Math.hypot(...v);
+  let th = Math.atan2(v[0], v[2]) + dx, ph = Math.acos(Math.max(-1, Math.min(1, v[1] / r))) + dy;
+  ph = Math.max(0.15, Math.min(Math.PI - 0.15, ph));
+  FG.cameraPosition({x: t.x + r * Math.sin(ph) * Math.sin(th), y: t.y + r * Math.cos(ph), z: t.z + r * Math.sin(ph) * Math.cos(th)}, {x: t.x, y: t.y, z: t.z}, 300);
+}
+function setSpin(on) {
+  spin = on; if (FG) FG.controls().autoRotate = on;
+  const b = $('#nav-spin'); b.setAttribute('aria-pressed', on); b.title = on ? 'Detener el giro automático (barra espaciadora)' : 'Activar el giro automático (barra espaciadora)';
+}
+const NAV = {
+  fit: () => FG && FG.zoomToFit(600, 40),
+  center: () => { const c = G.nodes.find(n => n.center); c ? flyTo(c) : NAV.fit(); },
+  zin: () => zoomBy(0.7), zout: () => zoomBy(1.4),
+  left: () => orbit(-0.35, 0), right: () => orbit(0.35, 0), up: () => orbit(0, -0.3), down: () => orbit(0, 0.3),
+  front: () => FG && FG.cameraPosition({x: 0, y: 30, z: 280}, {x: 0, y: 0, z: 0}, 700),
+  top: () => FG && FG.cameraPosition({x: 0, y: 300, z: 1}, {x: 0, y: 0, z: 0}, 700),
+  spin: () => setSpin(!spin),
+  relax: () => { if (!FG) return; for (const n of G.nodes) if (!n.center) { n.fx = n.fy = n.fz = undefined; } needFit = true; FG.d3ReheatSimulation(); },
+  bigger: () => { labelScale = Math.min(2, labelScale + 0.25); FG && FG.nodeThreeObject(makeNode); },
+  smaller: () => { labelScale = Math.max(0.5, labelScale - 0.25); FG && FG.nodeThreeObject(makeNode); },
+};
+$('#nav').addEventListener('click', e => { const b = e.target.closest('[data-nav]'); if (b) { if (b.dataset.nav !== 'spin') setSpin(false); NAV[b.dataset.nav](); } });
+$('#gwrap').addEventListener('keydown', e => {
+  if (arcOn || e.target.closest('input,select,button')) return;
+  const k = {ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', '+': 'zin', '=': 'zin', '-': 'zout',
+    f: 'fit', F: 'fit', c: 'center', C: 'center', r: 'relax', R: 'relax', ' ': 'spin'}[e.key];
+  if (k) { e.preventDefault(); if (k !== 'spin') setSpin(false); NAV[k](); }
+});
+if (!FG) $('#nav').hidden = true;
+setSpin(spin);
+
 function setView(v) {
   arcOn = v === 'arco';
   arcCv.hidden = !arcOn; graphEl.style.visibility = arcOn ? 'hidden' : '';
+  $('#nav').hidden = arcOn || !FG;
   if (FG) FG.pauseAnimation && (arcOn ? FG.pauseAnimation() : FG.resumeAnimation());
   for (const b of document.querySelectorAll('#views button')) b.setAttribute('aria-pressed', b.dataset.view === v);
   $('#hint').textContent = arcOn ? 'Los 66 libros de Génesis a Apocalipsis. Cada arco es una conexión del versículo actual; clic en un extremo para ir a él.'
-    : (FG ? 'Clic en un nodo para ver su ficha y expandir sus conexiones. Arrastra para girar, rueda para acercar.' : $('#hint').textContent);
+    : (FG ? 'Clic en un nodo: ficha y conexiones. Arrastrar: girar. Clic derecho y arrastrar: mover. Rueda: acercar. Arrastra un nodo para fijarlo.' : $('#hint').textContent);
   try { localStorage.setItem('cerebro-vista', v); } catch (e) {}
   if (arcOn) drawArcs();
 }
@@ -512,7 +559,7 @@ async function select(n, fromGraph) {
   try {
     if (n.type === 'verso') {
       current = n.id;
-      if (!fromGraph) { clearGraph(); await verse(n.id); verseNode(n.id, true); refresh(); }
+      if (!fromGraph) { clearGraph(); needFit = true; await verse(n.id); verseNode(n.id, true); refresh(); }
       setPickers(n.id);
       await Promise.all([showVerse(n.id), expandVerse(n.id, fromGraph ? 12 : 28).then(refresh)]);
       if (!fromGraph) history.replaceState(null, '', '#' + n.id.replace(/\./g, '-'));

@@ -43,6 +43,15 @@ main[data-x=panel] #card,main[data-x=panel] #credits{max-width:860px;margin-inli
 #minc{accent-color:#3ad7ff}
 .tip{font:13px/1.45 Inter,sans-serif;background:rgba(10,14,32,.85);backdrop-filter:blur(8px);border:1px solid rgba(130,150,255,.35);color:#e9ecf1;padding:8px 10px;border-radius:10px;max-width:320px;box-shadow:0 0 24px rgba(58,215,255,.15)}
 .tip b{font-weight:600}
+#nav{position:absolute;right:12px;bottom:84px;display:flex;flex-direction:column;gap:6px;align-items:stretch;background:var(--glass);backdrop-filter:blur(10px);border:1px solid var(--edge);border-radius:14px;padding:8px}
+#nav button{min-width:40px;height:40px;border-radius:10px;border:1px solid transparent;background:rgba(255,255,255,.04);color:#e9ecf1;cursor:pointer;font-size:15px;padding:0 8px}
+#nav button:hover{border-color:var(--edge);background:rgba(58,215,255,.12)}
+#nav button[aria-pressed=true]{background:rgba(58,215,255,.24);border-color:rgba(58,215,255,.5)}
+#nav .pad{display:grid;grid-template-columns:repeat(3,40px);grid-template-rows:repeat(3,32px);gap:2px;justify-content:center}
+#nav .pad button{height:32px;min-width:0;font-size:12px}
+#nav .pad [data-nav=up]{grid-area:1/2}#nav .pad [data-nav=left]{grid-area:2/1}#nav .pad [data-nav=right]{grid-area:2/3}#nav .pad [data-nav=down]{grid-area:3/2}
+#gwrap:focus-visible{outline:3px solid #ffb703;outline-offset:-3px}
+@media(max-width:860px),(max-height:700px){#nav{flex-direction:row;flex-wrap:wrap;bottom:auto;top:auto;right:8px;left:8px;bottom:96px;justify-content:center}#nav .pad{display:none}}
 #hint{position:absolute;left:12px;top:12px;font-size:13px;color:#9aa7c7;max-width:280px;pointer-events:none}
 #panel{overflow-y:auto;padding:20px 22px 40px;border-left:1px solid var(--line)}
 #status{font-size:13px;color:var(--mute);min-height:20px}
@@ -118,7 +127,7 @@ dialog a{color:var(--blue)}
   </form>
 </header>
 <main>
-  <section id="gwrap" aria-label="Red de conexiones">
+  <section id="gwrap" aria-label="Red de conexiones. Usa las flechas para girar, + y − para acercar, F para encuadrar" tabindex="0">
     <div id="graph"></div>
     <canvas id="arcs" hidden></canvas>
     <div id="hint">Clic en un nodo para ver su ficha y expandir sus conexiones. Arrastra para girar, rueda para acercar.</div>
@@ -127,6 +136,19 @@ dialog a{color:var(--blue)}
       <div id="views" role="group" aria-label="Vista"><button type="button" data-view="cerebro" aria-pressed="true">Cerebro</button><button type="button" data-view="arco" aria-pressed="false">Arco</button></div>
       <button id="reset" type="button">Reiniciar red</button>
       <label>Certeza mínima <input id="minc" type="range" min="0" max="0.9" step="0.1" value="0.3"> <output id="mincv">0.3</output> <button id="helpbtn" class="qm" type="button" aria-label="Qué significa la certeza" aria-haspopup="dialog">?</button></label>
+    </div>
+    <div id="nav" role="toolbar" aria-label="Controles de la red">
+      <button type="button" data-nav="fit" title="Encuadrar todo (F)" aria-label="Encuadrar todo">⊡</button>
+      <button type="button" data-nav="center" title="Volver al versículo central (C)" aria-label="Volver al versículo central">◎</button>
+      <button type="button" data-nav="zin" title="Acercar (+)" aria-label="Acercar">＋</button>
+      <button type="button" data-nav="zout" title="Alejar (−)" aria-label="Alejar">－</button>
+      <span class="pad"><button type="button" data-nav="up" title="Girar arriba (↑)" aria-label="Girar hacia arriba">▲</button><button type="button" data-nav="left" title="Girar a la izquierda (←)" aria-label="Girar a la izquierda">◀</button><button type="button" data-nav="right" title="Girar a la derecha (→)" aria-label="Girar a la derecha">▶</button><button type="button" data-nav="down" title="Girar abajo (↓)" aria-label="Girar hacia abajo">▼</button></span>
+      <button type="button" data-nav="front" title="Vista de frente" aria-label="Vista de frente">Frente</button>
+      <button type="button" data-nav="top" title="Vista desde arriba" aria-label="Vista desde arriba">Arriba</button>
+      <button type="button" id="nav-spin" data-nav="spin" aria-pressed="true" aria-label="Giro automático">⟳</button>
+      <button type="button" data-nav="relax" title="Reacomodar los nodos (R)" aria-label="Reacomodar los nodos">⇄</button>
+      <button type="button" data-nav="smaller" title="Texto más pequeño" aria-label="Texto más pequeño">A−</button>
+      <button type="button" data-nav="bigger" title="Texto más grande" aria-label="Texto más grande">A+</button>
     </div>
     <div id="legend"></div>
   </section>
